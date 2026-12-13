@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { claudeEnv } from '../env.ts';
 import { findProfile, getDefault, listProfiles, readAccount } from '../profiles.ts';
 import { ChatProc } from './proc.ts';
+import { readHistory } from './history.ts';
 import type { ChatEvent } from './normalize.ts';
 import { readChats, recentFolders, writeChats } from './store.ts';
 import type { ChatMeta } from './store.ts';
@@ -142,6 +143,15 @@ export class Chats {
     return ok;
   }
 
+  // A pane shows this chat: a chat from an earlier run starts from its transcript.
+  open(id: string): void {
+    const m = this.meta(id);
+    const l = this.liveOf(id);
+    if (!l.events.length && m.sessionId) l.events.push(...readHistory(m.folder, m.sessionId));
+    const data = `data: ${JSON.stringify({ chatId: id, snapshot: l.events, busy: l.busy })}\n\n`;
+    for (const c of this.clients) c.write(data);
+  }
+
   // Stop the process; the chat stays in the index (L2 reopens it with --resume).
   close(id: string): void {
     this.meta(id);
@@ -166,7 +176,7 @@ export class Chats {
   }
 
   api: Api = (req, res) => {
-    const m = req.path.match(/^\/api\/chats\/([\w-]+)(?:\/(messages|interrupt|permission))?$/);
+    const m = req.path.match(/^\/api\/chats\/([\w-]+)(?:\/(messages|interrupt|permission|open))?$/);
     if (req.method === 'GET' && req.path === '/api/state') return json(res, 200, this.state());
     if (req.method === 'GET' && req.path === '/api/events') return this.subscribe(res);
     if (req.method === 'POST' && req.path === '/api/chats') return json(res, 201, this.create(req.body));
@@ -174,6 +184,7 @@ export class Chats {
     const [, id, action] = m;
     try {
       if (req.method === 'POST' && action === 'messages') return (this.send(id, String(req.body?.text ?? '')), json(res, 202, { ok: true }));
+      if (req.method === 'POST' && action === 'open') return (this.open(id), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'interrupt') return (this.interrupt(id), json(res, 202, { ok: true }));
       if (req.method === 'POST' && action === 'permission') {
         const ok = this.answer(id, String(req.body?.requestId), req.body?.allow === true);

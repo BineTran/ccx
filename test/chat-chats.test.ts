@@ -77,3 +77,27 @@ test('create validates folder and profile', () => {
   assert.throws(() => chats.create({ folder: home, profile: 'ghost' }), /không có profile/);
   assert.equal(expandFolder('~/x'), path.join(os.homedir(), 'x'));
 });
+
+test('history: transcript lines become pane events, meta lines skipped', async () => {
+  const { historyEvents } = await import('../src/chat/history.ts');
+  const evs = historyEvents(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'chat', 'transcript.jsonl'), 'utf8').split('\n'));
+  assert.deepEqual(evs.filter((e) => e.type === 'user').map((e: any) => e.text.slice(0, 20)), ['Reply with exactly: ', 'Use the Bash tool to', 'Count from 1 to 300,', 'Reply with exactly: ']);
+  assert.equal(evs.filter((e) => e.type === 'result' && e.interrupted).length, 1);
+  assert.equal(evs.filter((e) => e.type === 'tool_use').length, evs.filter((e) => e.type === 'tool_result').length);
+});
+
+test('open: closed chat loads its transcript into a snapshot', () => {
+  const sess = 'abc-123';
+  const folder = fs.mkdtempSync(path.join(home, 'proj-'));
+  const tdir = path.join(home, '.claude', 'projects', folder.replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(tdir, { recursive: true });
+  fs.copyFileSync(path.join(import.meta.dirname, 'fixtures', 'chat', 'transcript.jsonl'), path.join(tdir, `${sess}.jsonl`));
+  const a = new Chats();
+  const m = a.create({ folder, profile: 'main' });
+  (a as any).metas.find((x: any) => x.id === m.id).sessionId = sess;
+  const s = sink();
+  a.subscribe(s.res);
+  a.open(m.id);
+  const snap = s.frames.find((f) => f.chatId === m.id && f.snapshot).snapshot as ChatEvent[];
+  assert.equal(snap.filter((e) => e.type === 'user').length, 4);
+});

@@ -4,12 +4,14 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { post } from "@/lib/api"
 import { storeOf } from "./store"
+import { useProfileLabel } from "./prefs"
 import { Message } from "./Message"
 import type { ChatInfo } from "./types"
 
 const short = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
 
-export function Pane({ chat }: { chat: ChatInfo }) {
+export function Pane({ chat, extra }: { chat: ChatInfo; extra?: React.ReactNode }) {
+  const label = useProfileLabel()
   const store = storeOf(chat.id)
   const s = useSyncExternalStore(store.subscribe, store.get)
   const [draft, setDraft] = useState("")
@@ -37,18 +39,19 @@ export function Pane({ chat }: { chat: ChatInfo }) {
     <section data-testid="pane" className="flex h-full min-h-0 flex-col" onKeyDown={(e) => { if (e.key === "Escape" && s.busy) { e.preventDefault(); stop() } }}>
       <header className="flex items-center gap-2 border-b px-4 py-2 text-xs">
         <span className="min-w-0 truncate font-mono" title={chat.folder}>{short(chat.folder)}</span>
-        <Badge variant="secondary" data-testid="profile-chip">{chat.profile}</Badge>
+        <Badge variant="secondary" data-testid="profile-chip">{label(chat.profile)}</Badge>
         {s.model && <span className="shrink-0 whitespace-nowrap text-muted-foreground">{s.model}</span>}
         <span className="ml-auto flex items-center gap-1.5 text-muted-foreground" data-testid="status">
           <span className={`size-2 rounded-full ${s.busy ? "animate-pulse bg-amber-500" : "bg-emerald-500"}`} />
           {s.busy ? "đang chạy" : "rảnh"}
         </span>
+        {extra}
         {s.quota?.fiveHour !== undefined && <span className="shrink-0 whitespace-nowrap text-muted-foreground" title="Quota 5 giờ của account này">5h {Math.round(s.quota.fiveHour * 100)}%</span>}
       </header>
       <div ref={scroller} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 }}
         className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-4">
-          {s.items.length === 0 && <p className="text-sm text-muted-foreground">Gõ tin nhắn để bắt đầu. Claude chạy trong {short(chat.folder)} với profile {chat.profile}.</p>}
+          {s.items.length === 0 && <p className="text-sm text-muted-foreground">Gõ tin nhắn để bắt đầu. Claude chạy trong {short(chat.folder)} với profile {label(chat.profile)}.</p>}
           {s.items.map((it, i) => <Message key={i} it={it} onAnswer={answer} />)}
         </div>
       </div>

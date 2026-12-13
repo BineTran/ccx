@@ -7,7 +7,7 @@ import { NewChat } from "@/chat/NewChat"
 import { Pane } from "@/chat/Pane"
 import { OverlayProvider, useOverlay, type MenuRow } from "@/chat/overlay"
 import { drafts, NamesCtx, read, write } from "@/chat/prefs"
-import { Sidebar } from "@/chat/Sidebar"
+import { Sidebar, type Where } from "@/chat/Sidebar"
 import { Split } from "@/chat/Split"
 import { Pool } from "@/chat/Pool"
 import { storeOf } from "@/chat/store"
@@ -85,10 +85,23 @@ function AppInner() {
   const byId = new Map(state.chats.map((c) => [c.id, c]))
   const focused = panes.find((l) => l.id === focus) ?? panes[0]
 
-  const pick = (c: ChatInfo) => {
-    if (openIds.has(c.id)) return
-    const target = panes.find((l) => l.id === focus && !l.chatId) ?? panes.find((l) => !l.chatId) ?? focused
-    setTree(setChat(tree, target.id, c.id))
+  const pick = (c: ChatInfo, where: Where = "here") => {
+    const opened = panes.find((l) => l.chatId === c.id)
+    if (opened) { setFocus(opened.id); return }
+    if (where !== "here") {
+      const [t, nid] = split(tree, focused.id, where)
+      if (nid) { setTree(setChat(t, nid, c.id)); setFocus(nid) }
+    } else {
+      const target = panes.find((l) => l.id === focus && !l.chatId) ?? panes.find((l) => !l.chatId) ?? focused
+      setTree(setChat(tree, target.id, c.id))
+    }
+    if (window.innerWidth <= 700) setSide(false)
+  }
+  // "Chat mới": reuse an empty pane, else split the focused one, else clear the focused one.
+  const newChat = () => {
+    const empty = panes.find((l) => !l.chatId)
+    if (empty) setFocus(empty.id)
+    else { const [t, nid] = split(tree, focused.id, "h"); if (nid) { setTree(t); setFocus(nid) } else setTree(setChat(tree, focused.id, null)) }
     if (window.innerWidth <= 700) setSide(false)
   }
   const doSplit = (id: string, dir: "h" | "v") => { const [t, nid] = split(tree, id, dir); if (nid) { setTree(t); setFocus(nid) } }
@@ -155,7 +168,8 @@ function AppInner() {
           <button className="ibtn" data-testid="theme" aria-label="Đổi giao diện sáng hoặc tối" onClick={toggleTheme}>{dark ? I.sun : I.moon}</button>
         </header>
         <div className="mid">
-          <aside className="side" aria-label="Danh sách chat"><Sidebar state={state} openIds={openIds} onPick={pick} /></aside>
+          <aside className="side" aria-label="Danh sách chat"><Sidebar state={state} openIds={openIds} focusChat={focused.chatId ?? undefined} quota={quota} onPick={pick} onNew={newChat}
+            onClose={() => setSide(false)} paneMenu={(cid) => { const l = panes.find((x) => x.chatId === cid)!; return paneMenu(l.id, byId.get(cid)) }} /></aside>
           <main className="panel">
             <div className="work">{render(tree)}</div>
             <Pool info={usage} state={state} onSaved={load} />

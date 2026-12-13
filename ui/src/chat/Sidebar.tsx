@@ -1,74 +1,103 @@
-import { useMemo, useState, useSyncExternalStore } from "react"
-import { Input } from "@/components/ui/input"
-import { cn } from "@/lib/utils"
-import { useProfileLabel } from "./prefs"
+import { useState, useSyncExternalStore } from "react"
+import { I } from "./icons"
+import { ago } from "./NewChat"
+import { useOverlay, type MenuRow } from "./overlay"
+import { read, useProfileLabel, write } from "./prefs"
+import { STATUS, statusOf, type Status } from "./status"
 import { storeOf } from "./store"
 import type { AppState, ChatInfo } from "./types"
 
-const short = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
-const sel = "h-7 w-full rounded-md border bg-background px-2 text-xs"
+// Sidebar of prototype v6: header with count + "Chat mới", search, profile / folder / status filters
+// (kept in localStorage), chats grouped by folder, two-line items; right click on a closed chat opens it.
+const base = (p: string) => p.split("/").filter(Boolean).at(-1) ?? p
+const FILTER_KEY = "ccx-side-filter"
+type Filter = { q: string; prof: string; folder: string; st: string }
+const F0: Filter = { q: "", prof: "all", folder: "all", st: "all" }
+const stGroup = (s: Status) => (s === "thinking" || s === "tool" || s === "streaming" ? "running" : s === "waiting" ? "waiting" : s === "done" ? "done" : "idle")
+const statusOfChat = (id: string) => statusOf(storeOf(id).get())
+export type Where = "here" | "h" | "v"
 
-function Busy({ id }: { id: string }) {
-  const st = storeOf(id)
-  const busy = useSyncExternalStore(st.subscribe, () => st.get().busy)
-  return <span className={cn("size-1.5 shrink-0 rounded-full", busy ? "animate-pulse bg-warn" : "bg-transparent")} />
+interface Props {
+  state: AppState
+  openIds: Set<string>
+  focusChat?: string
+  quota: Record<string, number | undefined>
+  onPick: (c: ChatInfo, where: Where) => void
+  onNew: () => void
+  onClose: () => void // mobile: hide the sidebar
+  paneMenu: (chatId: string) => MenuRow[]
 }
 
-export function Sidebar({ state, openIds, onPick }: { state: AppState; openIds: Set<string>; onPick: (c: ChatInfo) => void }) {
+function Item({ c, open, cur, onClick, onMenu }: { c: ChatInfo; open: boolean; cur: boolean; onClick: () => void; onMenu: (e: React.MouseEvent) => void }) {
   const label = useProfileLabel()
-  const [q, setQ] = useState("")
-  const [prof, setProf] = useState("")
-  const [folder, setFolder] = useState("")
-  const [status, setStatus] = useState("")
-  const count = (f: (c: ChatInfo) => boolean) => state.chats.filter(f).length
+  const st = storeOf(c.id)
+  const status = useSyncExternalStore(st.subscribe, () => statusOf(st.get()))
+  const [cls, txt] = STATUS[status]
+  return (
+    <button type="button" className={`si${cur ? " cur" : ""}`} data-testid="chat-item" onClick={onClick} onContextMenu={onMenu}>
+      <span className="r1"><span className={`dot ${cls}`} /><span className="t">{c.title || "Chưa đặt tên"}</span><span className="w">{open ? txt : ago(c.updatedAt)}</span></span>
+      <span className="r2" data-testid="chat-profile">{label(c.profile)} · {c.pinned ? "ghim" : "tự động"}{open ? " · đang mở" : ""}</span>
+    </button>
+  )
+}
 
-  const groups = useMemo(() => {
-    const list = state.chats
-      .filter((c) => !q || c.title.toLowerCase().includes(q.toLowerCase()) || c.folder.toLowerCase().includes(q.toLowerCase()))
-      .filter((c) => !prof || c.profile === prof)
-      .filter((c) => !folder || c.folder === folder)
-      .filter((c) => !status || (status === "open" ? openIds.has(c.id) : status === "busy" ? storeOf(c.id).get().busy : !openIds.has(c.id)))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    const m = new Map<string, ChatInfo[]>()
-    for (const c of list) m.set(c.folder, [...(m.get(c.folder) ?? []), c])
-    return [...m]
-  }, [state.chats, q, prof, folder, status, openIds])
+export function Sidebar({ state, openIds, focusChat, quota, onPick, onNew, onClose, paneMenu }: Props) {
+  const label = useProfileLabel()
+  const { menu } = useOverlay()
+  const [f, setF] = useState<Filter>(() => ({ ...read(FILTER_KEY, F0), q: "" }))
+  const set = (p: Partial<Filter>) => setF((o) => { const n = { ...o, ...p }; write(FILTER_KEY, { ...n, q: "" }); return n })
+  const q = f.q.trim().toLowerCase()
+  const list = state.chats
+    .filter((c) => (!q || c.title.toLowerCase().includes(q) || c.folder.toLowerCase().includes(q))
+      && (f.prof === "all" || c.profile === f.prof) && (f.folder === "all" || c.folder === f.folder)
+      && (f.st === "all" || stGroup(statusOfChat(c.id)) === f.st))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const groups = new Map<string, ChatInfo[]>()
+  for (const c of list) groups.set(c.folder, [...(groups.get(c.folder) ?? []), c])
   const folders = [...new Set(state.chats.map((c) => c.folder))].sort()
+  const filtered = !!q || f.prof !== "all" || f.folder !== "all" || f.st !== "all"
+  const arch = (c: ChatInfo): MenuRow[] => [
+    { label: "Mở ở pane đang chọn", icon: I.chat, testid: "open-here", onSelect: () => onPick(c, "here") },
+    { label: "Mở trong split phải", icon: I.splitR, testid: "open-right", onSelect: () => onPick(c, "h") },
+    { label: "Mở trong split xuống", icon: I.splitD, testid: "open-down", onSelect: () => onPick(c, "v") },
+  ]
 
   return (
-    <aside data-testid="sidebar" className="flex h-full min-h-0 flex-col gap-2 border-r bg-sidebar p-2 text-sm">
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm chat…" className="h-7 text-xs" />
-      <label className="sr-only" htmlFor="fp">Lọc theo profile</label>
-      <select id="fp" data-testid="filter-profile" className={sel} value={prof} onChange={(e) => setProf(e.target.value)}>
-        <option value="">Profile: tất cả ({state.chats.length})</option>
-        {state.profiles.map((p) => <option key={p.name} value={p.name}>Profile: {label(p.name)} ({count((c) => c.profile === p.name)})</option>)}
+    <div data-testid="sidebar" className="contents">
+      <div className="sh">
+        <b>Chat <span>{state.chats.length}</span></b>
+        <button type="button" className="btn sm primary" data-testid="new-chat-btn" onClick={onNew}>{I.plus}Chat mới</button>
+        <button type="button" className="ibtn side-x" aria-label="Đóng danh sách" onClick={onClose}>{I.x}</button>
+      </div>
+      <label className="search">{I.search}<input data-testid="search" value={f.q} placeholder="Tìm chat" autoComplete="off" onChange={(e) => set({ q: e.target.value })} /></label>
+      <select className={`fsel${f.prof !== "all" ? " on" : ""}`} data-testid="filter-profile" aria-label="Lọc theo profile" value={f.prof} onChange={(e) => set({ prof: e.target.value })}>
+        <option value="all">Mọi profile</option>
+        {state.profiles.map((p) => <option key={p.name} value={p.name}>{label(p.name)}{quota[p.name] !== undefined ? ` · ${Math.round(quota[p.name]!)}%` : ""}</option>)}
       </select>
-      <select data-testid="filter-folder" className={sel} value={folder} onChange={(e) => setFolder(e.target.value)}>
-        <option value="">Thư mục: tất cả</option>
-        {folders.map((f) => <option key={f} value={f}>{short(f)} ({count((c) => c.folder === f)})</option>)}
-      </select>
-      <select data-testid="filter-status" className={sel} value={status} onChange={(e) => setStatus(e.target.value)}>
-        <option value="">Trạng thái: tất cả</option>
-        <option value="open">Đang mở</option>
-        <option value="busy">Đang chạy</option>
-        <option value="closed">Đã đóng</option>
-      </select>
-      <nav className="-mx-1 min-h-0 flex-1 overflow-y-auto">
-        {groups.length === 0 && <p className="px-2 py-4 text-xs text-muted-foreground">Không có chat nào khớp.</p>}
-        {groups.map(([f, list]) => (
-          <div key={f} className="mb-2">
-            <div className="truncate px-2 py-1 font-mono text-[11px] text-muted-foreground" title={f}>{short(f)}</div>
-            {list.map((c) => (
-              <button key={c.id} type="button" data-testid="chat-item" onClick={() => onPick(c)}
-                className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-sidebar-accent", openIds.has(c.id) && "bg-sidebar-accent font-medium")}>
-                <Busy id={c.id} />
-                <span className="min-w-0 flex-1 truncate">{c.title || "(chưa có tin nhắn)"}</span>
-                <span className="shrink-0 text-[10px] text-muted-foreground" data-testid="chat-profile">{label(c.profile)}</span>
-              </button>
-            ))}
+      <div className="frow">
+        <select className={`fsel${f.folder !== "all" ? " on" : ""}`} data-testid="filter-folder" aria-label="Lọc theo thư mục" value={f.folder} onChange={(e) => set({ folder: e.target.value })}>
+          <option value="all">Mọi thư mục</option>
+          {folders.map((x) => <option key={x} value={x} title={x}>{base(x)}</option>)}
+        </select>
+        <select className={`fsel${f.st !== "all" ? " on" : ""}`} data-testid="filter-status" aria-label="Lọc theo trạng thái" value={f.st} onChange={(e) => set({ st: e.target.value })}>
+          <option value="all">Mọi trạng thái</option><option value="running">Đang chạy</option><option value="waiting">Chờ duyệt</option>
+          <option value="done">Xong</option><option value="idle">Rảnh / đã dừng</option>
+        </select>
+      </div>
+      <div className="slist">
+        {!list.length && <div className="sempty">{state.chats.length ? "Không có chat khớp bộ lọc." : "Chưa có chat nào."}
+          {filtered && <button type="button" className="btn sm" data-testid="filter-clear" onClick={() => set(F0)}>Xoá bộ lọc</button>}</div>}
+        {[...groups].map(([folder, g]) => (
+          <div key={folder}>
+            <div className="grp" title={folder}>{I.folder}{base(folder)}<span className="n">{g.length}</span></div>
+            {g.map((c) => {
+              const open = openIds.has(c.id)
+              return <Item key={c.id} c={c} open={open} cur={c.id === focusChat} onClick={() => onPick(c, "here")}
+                onMenu={(e) => { e.preventDefault(); menu(open ? paneMenu(c.id) : arch(c), e.clientX, e.clientY) }} />
+            })}
           </div>
         ))}
-      </nav>
-    </aside>
+      </div>
+    </div>
   )
 }

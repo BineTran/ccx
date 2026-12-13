@@ -242,7 +242,8 @@ export class Chats {
   state() {
     const profiles = listProfiles().map((p) => ({ name: p.name, email: readAccount(p).email ?? null, isMain: p.isMain }));
     const chats = this.metas.map((m) => ({ ...m, live: !!this.live.get(m.id)?.proc, busy: !!this.live.get(m.id)?.busy }));
-    return { profiles, defaultProfile: getDefault(), chats, recentFolders: recentFolders(this.metas) };
+    // cwd: where `ccx chat` was started, the default folder for a new chat (added field).
+    return { profiles, defaultProfile: getDefault(), chats, recentFolders: recentFolders(this.metas), cwd: process.cwd() };
   }
 
   // profile "auto" (or none) = autoPick now and allow switching later; a named profile pins the chat.

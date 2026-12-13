@@ -130,10 +130,9 @@ function AppInner() {
         {chat
           ? <Pane chat={chat} profiles={state.profiles} quota={quota} menu={() => paneMenu(n.id, chat)} onChanged={load}
               renaming={renaming === n.id} setRenaming={(v) => setRenaming(v ? n.id : null)} />
-          : <div className="relative h-full overflow-y-auto">
-              {panes.length > 1 && <div className="absolute top-2 right-2"><button className="ibtn" aria-label="Đóng pane" data-testid="close-pane" onClick={() => doClose(n.id)}>{I.x}</button></div>}
-              <NewChat state={state} onCreated={(c) => { setState((s) => s && { ...s, chats: [...s.chats, c] }); setTree(setChat(tree, n.id, c.id)) }} />
-            </div>}
+          : <NewChat state={state} openIds={openIds} menu={() => paneMenu(n.id)}
+              onOpen={(c) => setTree(setChat(tree, n.id, c.id))}
+              onCreated={(c) => { setState((s) => s && { ...s, chats: [...s.chats, c] }); setTree(setChat(tree, n.id, c.id)); load() }} />}
       </div>
     )
   }

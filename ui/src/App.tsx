@@ -9,7 +9,7 @@ import { OverlayProvider, useOverlay, type MenuRow } from "@/chat/overlay"
 import { drafts, NamesCtx, read, write } from "@/chat/prefs"
 import { Sidebar, type Where } from "@/chat/Sidebar"
 import { Split } from "@/chat/Split"
-import { Pool } from "@/chat/Pool"
+import { PoolBar, PoolDrawer } from "@/chat/Pool"
 import { storeOf } from "@/chat/store"
 import type { AppState, ChatInfo, UsageInfo } from "@/chat/types"
 
@@ -41,6 +41,7 @@ function AppInner() {
   const [show, setShowRaw] = useState(() => read(EYE_KEY, true))
   const [theme, setThemeRaw] = useState<"light" | "dark" | null>(() => read(THEME_KEY, null))
   const [sideOpen, setSideRaw] = useState(() => read(SIDE_KEY, window.innerWidth > 700))
+  const [poolOpen, setPool] = useState(false)
   const [focus, setFocus] = useState<string | null>(null)
   const setTree = (t: Node) => { setTreeRaw(t); write(LAYOUT_KEY, t) }
   const setShow = (v: boolean) => { setShowRaw(v); write(EYE_KEY, v) }
@@ -153,7 +154,7 @@ function AppInner() {
   return (
     <NamesCtx.Provider value={label}>
       <div id="loader" aria-hidden="true" className={anyBusy ? "on" : ""} />
-      <div className={sideOpen ? "app" : "app noside"}>
+      <div className={`app${sideOpen ? "" : " noside"}${poolOpen ? " pooled" : ""}`}>
         <header className="top">
           <button className="ibtn" aria-label="Ẩn hoặc hiện danh sách chat" aria-expanded={sideOpen} onClick={() => setSide(!sideOpen)}>{I.side}</button>
           <div className="brand"><span className="mark" aria-hidden="true">cx</span>ccx chat</div>
@@ -172,9 +173,10 @@ function AppInner() {
             onClose={() => setSide(false)} paneMenu={(cid) => { const l = panes.find((x) => x.chatId === cid)!; return paneMenu(l.id, byId.get(cid)) }} /></aside>
           <main className="panel">
             <div className="work">{render(tree)}</div>
-            <Pool info={usage} state={state} onSaved={load} />
+            <PoolBar info={usage} onOpen={() => setPool(!poolOpen)} />
           </main>
-          <div className="scrim" onClick={() => setSide(false)} />
+          {poolOpen && <PoolDrawer info={usage} state={state} onClose={() => setPool(false)} onSaved={load} />}
+          <div className="scrim" onClick={() => { setSide(false); setPool(false) }} />
         </div>
       </div>
     </NamesCtx.Provider>

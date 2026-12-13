@@ -1,0 +1,35 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { paths } from '../paths.ts';
+import { writeFileAtomic } from '../profiles.ts';
+
+export interface ChatMeta {
+  id: string;
+  title: string;
+  folder: string;
+  profile: string;
+  pinned: boolean;
+  sessionId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const file = () => path.join(paths().chat, 'chats.json');
+
+export function readChats(): ChatMeta[] {
+  try {
+    const list = JSON.parse(fs.readFileSync(file(), 'utf8'));
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeChats(list: ChatMeta[]): void {
+  fs.mkdirSync(paths().chat, { recursive: true });
+  writeFileAtomic(file(), JSON.stringify(list, null, 2) + '\n');
+}
+
+export function recentFolders(list: ChatMeta[], n = 8): string[] {
+  return [...new Set([...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((c) => c.folder))].slice(0, n);
+}

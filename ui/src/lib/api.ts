@@ -1,5 +1,5 @@
 // The token arrives in the URL hash (never sent to the server or logged), then lives in sessionStorage.
-function token(): string {
+function readToken(): string {
   const m = location.hash.match(/t=([\w-]+)/)
   if (m) {
     try { sessionStorage.setItem("ccx-token", m[1]) } catch { /* private mode */ }
@@ -9,10 +9,13 @@ function token(): string {
   try { return sessionStorage.getItem("ccx-token") ?? "" } catch { return "" }
 }
 
-const TOKEN = token()
+export const TOKEN = readToken()
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, { ...init, headers: { "content-type": "application/json", "x-ccx-token": TOKEN, ...init.headers } })
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`)
-  return res.json() as Promise<T>
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status}`)
+  return body as T
 }
+
+export const post = <T,>(path: string, data?: unknown) => api<T>(path, { method: "POST", body: JSON.stringify(data ?? {}) })

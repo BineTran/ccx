@@ -1,30 +1,41 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
+import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
+import { connectEvents } from "@/chat/events"
+import { NewChat } from "@/chat/NewChat"
+import { Pane } from "@/chat/Pane"
+import type { AppState, ChatInfo } from "@/chat/types"
 
-interface ProfileInfo { name: string; email: string | null; isMain: boolean }
+const OPEN_KEY = "ccx-open-chat"
+const remember = (id: string | null) => { try { if (id) localStorage.setItem(OPEN_KEY, id); else localStorage.removeItem(OPEN_KEY) } catch { /* ignore */ } }
+const recall = () => { try { return localStorage.getItem(OPEN_KEY) } catch { return null } }
 
+// L1: one pane. Split panes and the sidebar come in L2.
 export function App() {
-  const [profiles, setProfiles] = useState<ProfileInfo[] | null>(null)
+  const [state, setState] = useState<AppState | null>(null)
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    api<{ profiles: ProfileInfo[] }>("/api/state").then((s) => setProfiles(s.profiles), (e) => setError(String(e)))
-  }, [])
+  const [online, setOnline] = useState(true)
+  const [openId, setOpenId] = useState<string | null>(recall)
+
+  const load = useCallback(() => api<AppState>("/api/state").then(setState, (e) => setError(String(e.message ?? e))), [])
+  useEffect(() => { load(); return connectEvents(setOnline) }, [load])
+
+  if (error) return <p className="p-6 text-sm text-destructive">{error}</p>
+  if (!state) return <p className="p-6 text-sm text-muted-foreground">Đang tải…</p>
+  const chat = state.chats.find((c) => c.id === openId)
+  const open = (c: ChatInfo | null) => { setOpenId(c?.id ?? null); remember(c?.id ?? null) }
+
   return (
-    <main className="flex min-h-svh flex-col gap-4 p-6 text-sm">
-      <h1 className="font-heading text-lg font-medium">ccx chat</h1>
-      {error && <p className="text-destructive">{error}</p>}
-      {!profiles && !error && <p className="text-muted-foreground">Đang tải…</p>}
-      {profiles && (
-        <ul data-testid="profiles" className="flex flex-col gap-1">
-          {profiles.map((p) => (
-            <li key={p.name} className="flex gap-2">
-              <span className="font-medium">{p.name}</span>
-              <span className="text-muted-foreground">{p.email ?? "—"}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </main>
+    <div className="flex h-svh flex-col">
+      <div className="flex items-center gap-3 border-b px-4 py-2 text-sm">
+        <span className="font-heading font-medium">ccx chat</span>
+        {!online && <span className="text-xs text-destructive">mất kết nối server</span>}
+        {chat && <Button size="sm" variant="ghost" className="ml-auto" onClick={() => open(null)}>Chat mới</Button>}
+      </div>
+      <div className="min-h-0 flex-1">
+        {chat ? <Pane chat={chat} /> : <NewChat state={state} onCreated={(c) => { setState({ ...state, chats: [...state.chats, c] }); open(c) }} />}
+      </div>
+    </div>
   )
 }
 

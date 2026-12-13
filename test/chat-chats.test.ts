@@ -403,3 +403,32 @@ test('/model and /effort typed in the composer change the chat; bare shows the o
   assert.throws(() => chats.send(m.id, '/model gpt'), /model phải là/);
   chats.shutdown();
 });
+
+test('slash commands: per-folder list from claude init (saved, not sent to the UI), terminal-only commands answered by ccx', async () => {
+  const folder = fs.mkdtempSync(path.join(home, 'slash-'));
+  const chats = new Chats();
+  const s = sink();
+  chats.subscribe(s.res);
+  const m = await chats.create({ folder, profile: 'main' });
+  // before any chat in the folder started: ccx commands and the known terminal-only ones
+  assert.deepEqual(chats.commands(folder), { commands: [], skills: [], terminal: ['doctor', 'color', 'focus', 'reload-plugins', 'send-to-project'], ccx: ['plan', 'model', 'effort'] });
+  chats.send(m.id, '/doctor');
+  assert.match((s.evs(m.id).at(-1) as any).text, /^\/doctor chỉ chạy trong terminal claude/);
+  assert.equal(s.evs(m.id).some((e) => e.type === 'user'), false, 'not sent to claude');
+
+  chats.send(m.id, '/fake-skill go');
+  await waitFor(() => s.evs(m.id).some((e) => e.type === 'result'));
+  assert.equal('slash' in (s.evs(m.id).find((e) => e.type === 'init') as any), false);
+  const c = chats.commands(folder);
+  assert.deepEqual([c.commands, c.skills], [['fake-skill', 'context', 'compact', 'doctor', 'clear'], ['fake-skill']]);
+  assert.ok(c.terminal.includes('clear'), "claude's terminal list is added");
+  chats.send(m.id, '/clear');
+  assert.match((s.evs(m.id).at(-1) as any).text, /^\/clear chỉ chạy/);
+
+  // another chat in the same folder, new server: list known from the saved file
+  chats.shutdown();
+  const chats2 = new Chats();
+  assert.deepEqual(chats2.commands(folder).skills, ['fake-skill']);
+  assert.deepEqual(chats2.commands(fs.mkdtempSync(path.join(home, 'slash-'))).skills, [], 'skills are per folder');
+  chats2.shutdown();
+});

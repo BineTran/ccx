@@ -1,8 +1,11 @@
 // Turns raw `claude -p --output-format stream-json` events into the few the UI draws.
 // Pure: one raw event in, zero or more UI events out. Unknown events are dropped.
 
+// Slash commands claude reports in init for a folder: all names, which are skills, which work only in a terminal.
+export interface SlashCommands { commands: string[]; skills: string[]; terminal: string[] }
+
 export type ChatEvent =
-  | { type: 'init'; sessionId: string; model?: string; cwd?: string; profile?: string } // profile: added by ccx
+  | { type: 'init'; sessionId: string; model?: string; cwd?: string; profile?: string; slash?: SlashCommands } // profile: added by ccx; slash: kept by ccx, not sent to the UI
   | { type: 'user'; text: string }
   | { type: 'text'; text: string }
   | { type: 'thinking'; text: string }
@@ -27,12 +30,18 @@ function toolResultText(content: unknown): string {
   return '';
 }
 
+const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+function slashOf(e: any): SlashCommands | undefined {
+  if (!Array.isArray(e.slash_commands)) return undefined;
+  return { commands: names(e.slash_commands), skills: names(e.skills), terminal: names(e.terminal_slash_commands) };
+}
+
 export function normalize(e: any): ChatEvent[] {
   if (!e || typeof e !== 'object') return [];
   switch (e.type) {
     case 'system':
       if (e.subtype === 'init' && e.session_id)
-        return [{ type: 'init', sessionId: e.session_id, model: e.model, cwd: e.cwd }, ...(e.permissionMode ? [{ type: 'mode' as const, mode: e.permissionMode }] : [])];
+        return [{ type: 'init', sessionId: e.session_id, model: e.model, cwd: e.cwd, slash: slashOf(e) }, ...(e.permissionMode ? [{ type: 'mode' as const, mode: e.permissionMode }] : [])];
       if (e.subtype === 'status' && typeof e.permissionMode === 'string') return [{ type: 'mode', mode: e.permissionMode }];
       if (e.subtype === 'informational' && typeof e.content === 'string') return [{ type: 'notice', text: e.content }];
       return [];

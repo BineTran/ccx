@@ -5,6 +5,7 @@ import { modelName } from "./Message"
 import { AccountPill, accountRows, accountView, EffortPick, predictAuto, ProfileChip, type Quota } from "./account"
 import { useOverlay, type MenuRow } from "./overlay"
 import { MODELS } from "./Pane"
+import { useSlash } from "./slash"
 import type { AppState, ChatInfo } from "./types"
 
 const short = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
@@ -50,6 +51,7 @@ export function NewChat({ state, quota, switchAt, index, menu, onCreated, onOpen
   const [draft, setDraft] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const slash = useSlash({ folder, draft, setDraft })
 
   const send = (raw = draft) => {
     const text = raw.trim()
@@ -85,10 +87,11 @@ export function NewChat({ state, quota, switchAt, index, menu, onCreated, onOpen
         <form className="cw" onSubmit={(e) => { e.preventDefault(); send() }}>
           <div className="chips" />
           <div className="composer hl">
+            {slash.menu}
             <textarea data-testid="composer" rows={2} aria-label="Message" value={draft} autoFocus
               placeholder={`Ask anything in ${folder ? base(folder) : "this folder"}... (Enter to send, Shift+Enter for new line)`}
               onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} />
+              onKeyDown={(e) => { if (slash.onKeyDown(e)) return; if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} />
             <div className="cfoot">
               <label className="tipw" data-tip="Model for the first turn. Switching models mid-chat keeps the current session.">{I.cpu}
                 <select data-testid="model" aria-label="Model" value={model} onChange={(e) => setModel(e.target.value)}>

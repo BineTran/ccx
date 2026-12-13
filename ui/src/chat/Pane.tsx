@@ -7,6 +7,7 @@ import { AccountPill, accountRows, accountView, EffortPick, ProfileChip, type Qu
 import { drafts, useAcct } from "./prefs"
 import { STATUS, statusOf } from "./status"
 import { storeOf } from "./store"
+import { useSlash } from "./slash"
 import type { ChatInfo, ProfileInfo } from "./types"
 
 const short = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
@@ -36,6 +37,7 @@ export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, s
   const [draft, setDraft] = useState("")
   useEffect(() => { drafts.set(chat.id, draft) }, [chat.id, draft])
   const [error, setError] = useState<string | null>(null)
+  const slash = useSlash({ folder: chat.folder, sessionId: s.sessionId, draft, setDraft })
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   useEffect(() => {
@@ -115,10 +117,12 @@ export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, s
             {s.items.length > 0 && !s.busy && SUGGEST.map((t) => <button key={t} type="button" className="sg" onClick={() => send(t)}>{t}</button>)}
           </div>
           <div className="composer">
+            {slash.menu}
             <textarea data-testid="composer" rows={2} aria-label="Message" value={draft}
               placeholder={s.busy ? "Running… type ahead, send when done" : "Continue conversation… Enter to send, Shift+Enter for new line"}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
+                if (slash.onKeyDown(e)) return
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() }
                 else if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); cycleMode() }
               }} />

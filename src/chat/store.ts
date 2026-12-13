@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { paths } from '../paths.ts';
 import { writeFileAtomic } from '../profiles.ts';
+import type { SlashCommands } from './normalize.ts';
 
 export interface ChatMeta {
   id: string;
@@ -43,6 +44,21 @@ export interface ChatSettings {
   switchAt?: number; // 5-hour percent at which unpinned chats move to another account
 }
 const settingsFile = () => path.join(paths().chat, 'settings.json');
+// Last slash command list claude reported per folder (skills differ per folder), for the composer's "/" menu.
+const commandsFile = () => path.join(paths().chat, 'commands.json');
+export function readCommands(): Record<string, SlashCommands> {
+  try {
+    const o = JSON.parse(fs.readFileSync(commandsFile(), 'utf8'));
+    return o && typeof o === 'object' ? o : {};
+  } catch {
+    return {};
+  }
+}
+export function writeCommands(o: Record<string, SlashCommands>): void {
+  fs.mkdirSync(paths().chat, { recursive: true });
+  writeFileAtomic(commandsFile(), JSON.stringify(o, null, 2) + '\n');
+}
+
 export function readSettings(): ChatSettings {
   try {
     return JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));

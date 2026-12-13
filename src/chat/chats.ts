@@ -11,8 +11,8 @@ import { scanSessions } from './sessions.ts';
 import { nextAccount } from './switch.ts';
 import { autoPick, collect } from '../usage.ts';
 import type { Usage } from '../usage.ts';
-import type { ChatEvent } from './normalize.ts';
-import { gitBranch, readChats, readSettings, recentFolders, writeChats, writeSettings } from './store.ts';
+import type { ChatEvent, SlashCommands } from './normalize.ts';
+import { gitBranch, readChats, readCommands, readSettings, recentFolders, writeChats, writeCommands, writeSettings } from './store.ts';
 import type { ChatMeta } from './store.ts';
 import { json } from './server.ts';
 import type { Api } from './server.ts';
@@ -67,6 +67,10 @@ export function ccxCommand(text: string): { cmd: 'plan' | 'model' | 'effort'; ar
   return m ? { cmd: m[1] as 'plan' | 'model' | 'effort', arg: (m[2] ?? '').trim() } : undefined;
 }
 
+// Commands that need claude's terminal UI; in ccx they would do nothing useful, so ccx answers with a notice.
+// Seen in claude's init (terminal_slash_commands); claude's own list for the folder is added once known.
+export const TERMINAL_ONLY = ['doctor', 'color', 'focus', 'reload-plugins', 'send-to-project'];
+
 export function expandFolder(input: string): string {
   const s = input.trim();
   return path.resolve(s === '~' ? os.homedir() : s.startsWith('~/') ? path.join(os.homedir(), s.slice(2)) : s);
@@ -106,6 +110,19 @@ export class Chats {
       if (!q || (u.fetchedAt ?? 0) > q.at) return u;
       return { ...u, fiveHour: { pct: q.pct, resetsAt: u.fiveHour?.resetsAt ?? null, locked: u.fiveHour?.locked ?? null } };
     });
+  }
+
+  private slash = readCommands();
+
+  // For the composer's "/" menu: claude's list for the folder (last chat there); [] until one has started.
+  commands(folder: string): SlashCommands & { ccx: string[] } {
+    const f = folder.trim() ? expandFolder(folder) : '';
+    const s = this.slash[f];
+    return { commands: s?.commands ?? [], skills: s?.skills ?? [], terminal: this.terminalOnly(f), ccx: ['plan', 'model', 'effort'] };
+  }
+
+  private terminalOnly(folder: string): string[] {
+    return [...new Set([...TERMINAL_ONLY, ...(this.slash[folder]?.terminal ?? [])])];
   }
 
   private save(): void {
@@ -156,7 +173,14 @@ export class Chats {
       this.liveOf(chatId).fiveHour = pct;
       this.streamQuota.set(m.profile, { pct, at: Date.now() });
     }
-    if (ev.type === 'init' && m) return this.push(chatId, { ...ev, profile: m.profile });
+    if (ev.type === 'init' && m) {
+      const { slash, ...init } = ev;
+      if (slash && JSON.stringify(slash) !== JSON.stringify(this.slash[m.folder])) {
+        this.slash[m.folder] = slash;
+        writeCommands(this.slash);
+      }
+      return this.push(chatId, { ...init, profile: m.profile });
+    }
     // Claude changes mode itself too (an approved plan goes back to default): keep the chat's saved mode in step.
     if (ev.type === 'mode' && m && (m.mode ?? 'default') !== ev.mode) {
       if (ev.mode === 'default') delete m.mode;
@@ -363,6 +387,9 @@ export class Chats {
       return c.cmd === 'model' ? this.setModel(id, c.arg) : this.setEffort(id, c.arg);
     }
     const m = this.meta(id);
+    const name = text.trim().match(/^\/([\w:-]+)(?:\s|$)/)?.[1];
+    if (name && this.terminalOnly(m.folder).includes(name))
+      return this.push(id, { type: 'notice', text: `/${name} chỉ chạy trong terminal claude, không dùng được trong ccx chat` });
     const proc = this.ensureProc(m);
     if (!m.title) m.title = text.trim().replace(/\s+/g, ' ').slice(0, 60);
     m.updatedAt = new Date().toISOString();
@@ -445,6 +472,7 @@ export class Chats {
     }
     if (req.method === 'GET' && req.path === '/api/events') return this.subscribe(res);
     if (req.method === 'POST' && req.path === '/api/chats') return json(res, 201, await this.create(req.body));
+    if (req.method === 'GET' && req.path === '/api/commands') return json(res, 200, this.commands(req.query.get('folder') ?? ''));
     if (req.method === 'GET' && req.path === '/api/sessions') return json(res, 200, { sessions: this.sessions() });
     if (req.method === 'POST' && req.path === '/api/chats/import') {
       try {

@@ -16,7 +16,7 @@ const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const arg = (k) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : undefined);
 const sid = arg('--resume') ?? 'sess-1';
 let mode = arg('--permission-mode') ?? 'default';
-out({ type: 'system', subtype: 'init', session_id: sid, model: arg('--model') ?? 'fake', cwd: process.cwd(), permissionMode: mode, args: process.argv.slice(2) });
+out({ type: 'system', subtype: 'init', session_id: sid, model: arg('--model') ?? 'fake', cwd: process.cwd(), permissionMode: mode, slash_commands: ['fake-skill', 'context', 'compact', 'doctor', 'clear'], skills: ['fake-skill'], terminal_slash_commands: ['doctor', 'clear'], args: process.argv.slice(2) });
 let waiting = null;
 let n = 0;
 const delta = (text) => out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });

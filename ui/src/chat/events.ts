@@ -11,7 +11,7 @@ export function connectEvents(onStatus: (ok: boolean) => void, onTurn?: () => vo
   es.onmessage = (m) => {
     const f = JSON.parse(m.data) as { chatId: string; ev?: ChatEvent; snapshot?: ChatEvent[]; busy?: boolean }
     if (f.snapshot) storeOf(f.chatId).reset(f.snapshot, !!f.busy)
-    else if (f.ev) { storeOf(f.chatId).apply(f.ev); if (f.ev.type === "status") onTurn?.() }
+    else if (f.ev) { storeOf(f.chatId).apply(f.ev); if (f.ev.type === "status" || f.ev.type === "switch") onTurn?.() }
   }
   return () => es.close()
 }

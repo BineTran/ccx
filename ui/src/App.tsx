@@ -11,8 +11,9 @@ import { NewChat } from "@/chat/NewChat"
 import { Pane } from "@/chat/Pane"
 import { NamesCtx, read, write } from "@/chat/prefs"
 import { Sidebar } from "@/chat/Sidebar"
+import { Pool } from "@/chat/Pool"
 import { storeOf } from "@/chat/store"
-import type { AppState, ChatInfo } from "@/chat/types"
+import type { AppState, ChatInfo, UsageInfo } from "@/chat/types"
 
 const LAYOUT_KEY = "ccx-layout"
 const EYE_KEY = "ccx-show-names"
@@ -28,7 +29,11 @@ export function App() {
   const setTree = (t: Node) => { setTreeRaw(t); write(LAYOUT_KEY, t) }
   const setShow = (v: boolean) => { setShowRaw(v); write(EYE_KEY, v) }
 
-  const load = useCallback(() => api<AppState>("/api/state").then(setState, (e) => setError(String(e.message ?? e))), [])
+  const [usage, setUsage] = useState<UsageInfo | null>(null)
+  const load = useCallback(() => {
+    api<UsageInfo>("/api/usage").then(setUsage, () => {})
+    return api<AppState>("/api/state").then(setState, (e) => setError(String(e.message ?? e)))
+  }, [])
   useEffect(() => { load(); return connectEvents(setOnline, load) }, [load])
 
   const panes = leaves(tree)
@@ -115,6 +120,7 @@ export function App() {
           <div className="w-64 shrink-0"><Sidebar state={state} openIds={openIds} onPick={pick} /></div>
           <main className="min-h-0 min-w-0 flex-1">{render(tree)}</main>
         </div>
+        <Pool info={usage} />
       </div>
     </NamesCtx.Provider>
   )

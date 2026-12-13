@@ -13,7 +13,8 @@ export async function cmdChat(args: string[]): Promise<number> {
   const i = args.indexOf('--port');
   const port = i >= 0 ? Number(args[i + 1]) : 0;
   const dev = process.env.CCX_CHAT_DEV_ORIGIN; // e.g. http://localhost:5173 for `npm --prefix ui run dev`
-  const chats = new Chats({ model: process.env.CCX_CHAT_MODEL || undefined });
+  const switchAt = Number(process.env.CCX_CHAT_SWITCH_AT) || undefined; // e.g. 1 to try switching in E2E
+  const chats = new Chats({ model: process.env.CCX_CHAT_MODEL || undefined, switchAt });
   const srv = await startServer({ uiDir: UI_DIR, api: chats.api, port, origins: dev ? [dev] : [] });
   console.log(`${bold('ccx chat')} ${t('đang chạy:', 'running at:')} ${cyan(srv.url)}`);
   console.log(dim(t('Ctrl+C để dừng.', 'Ctrl+C to stop.')));
@@ -22,7 +23,7 @@ export async function cmdChat(args: string[]): Promise<number> {
     process.once('SIGINT', r);
     process.once('SIGTERM', r);
   });
-  chats.shutdown();
   await srv.close();
+  await Promise.race([chats.shutdown(), new Promise((r) => setTimeout(r, 5_000))]);
   return 0;
 }

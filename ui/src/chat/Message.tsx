@@ -1,3 +1,4 @@
+import { useProfileLabel } from "./prefs"
 import { memo, useState } from "react"
 import Markdown from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -56,7 +57,8 @@ function Permission({ it, onAnswer }: { it: Extract<Item, { kind: "permission" }
   )
 }
 
-export function Message({ it, onAnswer }: { it: Item; onAnswer: (id: string, allow: boolean) => void }) {
+export function Message({ it, onAnswer, pinned, onUnpin }: { it: Item; onAnswer: (id: string, allow: boolean) => void; pinned?: boolean; onUnpin?: () => void }) {
+  const label = useProfileLabel()
   switch (it.kind) {
     case "user":
       return <div data-testid="msg-user" className="ml-auto max-w-[85%] rounded-lg bg-muted px-3 py-2 text-sm whitespace-pre-wrap">{it.text}</div>
@@ -69,6 +71,21 @@ export function Message({ it, onAnswer }: { it: Item; onAnswer: (id: string, all
       )
     case "tool": return <Tool it={it} />
     case "permission": return <Permission it={it} onAnswer={onAnswer} />
+    case "switch":
+      return (
+        <div data-testid="msg-switch" className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          <span className="text-center">Tiếp tục trên profile <b className="text-foreground">{label(it.to)}</b> · {label(it.from)} đã dùng {it.pct}% quota 5 giờ · thinking cũ không mang sang</span>
+          <span className="h-px flex-1 bg-border" />
+        </div>
+      )
+    case "warn":
+      return (
+        <div data-testid="msg-warn" className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
+          <span>{label(it.profile)} đã dùng {it.pct}% quota 5 giờ. {it.noTarget ? "Không còn account nào dưới ngưỡng để chuyển." : "Chat đang ghim profile nên không tự chuyển."}</span>
+          {pinned && onUnpin && !it.noTarget && <Button size="xs" variant="outline" data-testid="unpin" onClick={onUnpin}>Chuyển sang tự động</Button>}
+        </div>
+      )
     case "notice": return <div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground whitespace-pre-wrap">{it.text}</div>
     case "end":
       return <div data-testid="msg-end" className={cn("text-xs", it.error ? "text-destructive" : "text-muted-foreground")}>{it.interrupted ? "Đã dừng." : it.error}</div>

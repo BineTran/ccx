@@ -39,7 +39,7 @@ export function Pane({ chat, extra }: { chat: ChatInfo; extra?: React.ReactNode 
     <section data-testid="pane" className="flex h-full min-h-0 flex-col" onKeyDown={(e) => { if (e.key === "Escape" && s.busy) { e.preventDefault(); stop() } }}>
       <header className="flex items-center gap-2 border-b px-4 py-2 text-xs">
         <span className="min-w-0 truncate font-mono" title={chat.folder}>{short(chat.folder)}</span>
-        <Badge variant="secondary" data-testid="profile-chip">{label(chat.profile)}</Badge>
+        <Badge variant="secondary" data-testid="profile-chip" title={chat.pinned ? "Ghim profile: không tự chuyển" : "Tự động: chuyển account khi quota chạm ngưỡng"}>{label(chat.profile)}{chat.pinned ? "" : " · tự động"}</Badge>
         {s.model && <span className="shrink-0 whitespace-nowrap text-muted-foreground">{s.model}</span>}
         <span className="ml-auto flex items-center gap-1.5 text-muted-foreground" data-testid="status">
           <span className={`size-2 rounded-full ${s.busy ? "animate-pulse bg-amber-500" : "bg-emerald-500"}`} />
@@ -52,7 +52,7 @@ export function Pane({ chat, extra }: { chat: ChatInfo; extra?: React.ReactNode 
         className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-4">
           {s.items.length === 0 && <p className="text-sm text-muted-foreground">Gõ tin nhắn để bắt đầu. Claude chạy trong {short(chat.folder)} với profile {label(chat.profile)}.</p>}
-          {s.items.map((it, i) => <Message key={i} it={it} onAnswer={answer} />)}
+          {s.items.map((it, i) => <Message key={i} it={it} onAnswer={answer} pinned={chat.pinned} onUnpin={() => run(post(`/api/chats/${chat.id}/unpin`))} />)}
         </div>
       </div>
       <footer className="border-t p-3">

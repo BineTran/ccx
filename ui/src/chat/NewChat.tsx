@@ -8,7 +8,7 @@ import type { AppState, ChatInfo } from "./types"
 export function NewChat({ state, onCreated }: { state: AppState; onCreated: (c: ChatInfo) => void }) {
   const label = useProfileLabel()
   const [folder, setFolder] = useState(state.recentFolders[0] ?? "")
-  const [profile, setProfile] = useState(state.defaultProfile)
+  const [profile, setProfile] = useState("auto")
   const [error, setError] = useState<string | null>(null)
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -26,6 +26,7 @@ export function NewChat({ state, onCreated }: { state: AppState; onCreated: (c: 
         <span className="text-muted-foreground">Profile</span>
         <select data-testid="profile" value={profile} onChange={(e) => setProfile(e.target.value)}
           className="h-8 rounded-md border bg-background px-2">
+          <option value="auto">Tự động: account còn nhiều quota nhất, tự chuyển khi gần hết</option>
           {state.profiles.map((p) => <option key={p.name} value={p.name}>{label(p.name)}{p.email && label(p.name) === p.name ? ` · ${p.email}` : ""}</option>)}
         </select>
       </label>

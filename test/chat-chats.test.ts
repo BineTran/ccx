@@ -24,7 +24,7 @@ function sink() {
 const waitFor = async (pred: () => boolean, ms = 5000) => {
   const t0 = Date.now();
   while (!pred()) {
-    if (Date.now() - t0 > ms) throw new Error('timeout');
+    if (Date.now() - t0 > ms) throw new Error('timeout: ' + pred.toString());
     await new Promise((r) => setTimeout(r, 20));
   }
 };
@@ -34,7 +34,7 @@ test('send streams, saves session and title; permission deny; interrupt; reload 
   const chats = new Chats();
   const s = sink();
   chats.subscribe(s.res);
-  const m = chats.create({ folder: home, profile: 'main' });
+  const m = await chats.create({ folder: home, profile: 'main' });
   chats.send(m.id, 'hello there');
   await waitFor(() => s.evs(m.id).some((e) => e.type === 'result'));
   assert.equal(text(s.evs(m.id)), 'echo: hello there');
@@ -71,10 +71,10 @@ test('send streams, saves session and title; permission deny; interrupt; reload 
   chats.shutdown();
 });
 
-test('create validates folder and profile', () => {
+test('create validates folder and profile', async () => {
   const chats = new Chats();
-  assert.throws(() => chats.create({ folder: path.join(home, 'nope'), profile: 'main' }), /không tồn tại/);
-  assert.throws(() => chats.create({ folder: home, profile: 'ghost' }), /không có profile/);
+  await assert.rejects(() => chats.create({ folder: path.join(home, 'nope'), profile: 'main' }), /không tồn tại/);
+  await assert.rejects(() => chats.create({ folder: home, profile: 'ghost' }), /không có profile/);
   assert.equal(expandFolder('~/x'), path.join(os.homedir(), 'x'));
 });
 
@@ -86,18 +86,61 @@ test('history: transcript lines become pane events, meta lines skipped', async (
   assert.equal(evs.filter((e) => e.type === 'tool_use').length, evs.filter((e) => e.type === 'tool_result').length);
 });
 
-test('open: closed chat loads its transcript into a snapshot', () => {
+test('open: closed chat loads its transcript into a snapshot', async () => {
   const sess = 'abc-123';
   const folder = fs.mkdtempSync(path.join(home, 'proj-'));
   const tdir = path.join(home, '.claude', 'projects', folder.replace(/[^a-zA-Z0-9]/g, '-'));
   fs.mkdirSync(tdir, { recursive: true });
   fs.copyFileSync(path.join(import.meta.dirname, 'fixtures', 'chat', 'transcript.jsonl'), path.join(tdir, `${sess}.jsonl`));
   const a = new Chats();
-  const m = a.create({ folder, profile: 'main' });
+  const m = await a.create({ folder, profile: 'main' });
   (a as any).metas.find((x: any) => x.id === m.id).sessionId = sess;
   const s = sink();
   a.subscribe(s.res);
   a.open(m.id);
   const snap = s.frames.find((f) => f.chatId === m.id && f.snapshot).snapshot as ChatEvent[];
   assert.equal(snap.filter((e) => e.type === 'user').length, 4);
+});
+
+const usage = (name: string, five: number, seven = 10): any => ({ name, state: 'ok', plan: 'max', fiveHour: { pct: five, resetsAt: null, locked: null }, sevenDay: { pct: seven, resetsAt: null, locked: null } });
+
+test('nextAccount: below threshold stays, at threshold moves to lowest, pinned and all-full stay', async () => {
+  const { nextAccount } = await import('../src/chat/switch.ts');
+  const list = [usage('main', 95), usage('b', 40), usage('c', 10), usage('d', 5, 95)];
+  assert.equal(nextAccount({ profile: 'main', pinned: false }, 80, 90, list), undefined);
+  assert.equal(nextAccount({ profile: 'main', pinned: false }, 95, 90, list), 'c'); // d skipped: 7-day near cap
+  assert.equal(nextAccount({ profile: 'main', pinned: true }, 95, 90, list), undefined);
+  assert.equal(nextAccount({ profile: 'main', pinned: false }, 95, 90, [usage('main', 95), usage('b', 92)]), undefined);
+});
+
+test('auto chat: picked by autoPick, switches after a turn at the threshold and resumes the session', async () => {
+  const { saveRegistry } = await import('../src/profiles.ts');
+  saveRegistry({ profiles: { b: { service: null, createdAt: '2026-01-01' } as any } });
+  // fake claude reports 20% five-hour use; threshold 15 → the turn ends over it
+  const chats = new Chats({ switchAt: 15, usage: async () => [usage('main', 5), usage('b', 10)] });
+  const s = sink();
+  chats.subscribe(s.res);
+  const m = await chats.create({ folder: home });
+  assert.equal(m.profile, 'main');
+  assert.equal(m.pinned, false);
+  chats.send(m.id, 'one');
+  await waitFor(() => s.evs(m.id).some((e) => e.type === 'switch'));
+  const sw = s.evs(m.id).find((e) => e.type === 'switch') as any;
+  assert.deepEqual([sw.from, sw.to, sw.pct], ['main', 'b', 20]);
+  assert.equal(readChats().find((c) => c.id === m.id)?.profile, 'b');
+  chats.send(m.id, 'two');
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'init').length === 2);
+  const init = s.evs(m.id).filter((e) => e.type === 'init')[1] as any;
+  assert.equal(init.sessionId, 'sess-1'); // spawned with --resume sess-1
+
+  // pinned chat at the threshold: warning, no move
+  const p = await chats.create({ folder: home, profile: 'main' });
+  chats.send(p.id, 'x');
+  await waitFor(() => s.evs(p.id).some((e) => e.type === 'quota_warn'));
+  assert.equal(s.evs(p.id).some((e) => e.type === 'switch'), false);
+  // unpin re-checks; b's stream already reported 20% (over 15), which beats the endpoint's 10% → nowhere to go
+  chats.unpin(p.id);
+  await waitFor(() => s.evs(p.id).some((e) => e.type === 'quota_warn' && !!e.noTarget));
+  assert.equal(s.evs(p.id).some((e) => e.type === 'switch'), false);
+  chats.shutdown();
 });

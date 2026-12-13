@@ -7,6 +7,9 @@ import { claudeEnv } from '../env.ts';
 import { findProfile, getDefault, listProfiles, readAccount } from '../profiles.ts';
 import { ChatProc } from './proc.ts';
 import { readHistory } from './history.ts';
+import { nextAccount } from './switch.ts';
+import { autoPick, collect } from '../usage.ts';
+import type { Usage } from '../usage.ts';
 import type { ChatEvent } from './normalize.ts';
 import { readChats, recentFolders, writeChats } from './store.ts';
 import type { ChatMeta } from './store.ts';
@@ -20,10 +23,13 @@ interface Live {
   proc?: ChatProc;
   events: ChatEvent[];
   busy: boolean;
+  fiveHour?: number; // percent, from the last quota event of this chat's process
 }
 
 export interface ChatsOpts {
   model?: string; // e.g. CCX_CHAT_MODEL=haiku for cheap end-to-end runs
+  switchAt?: number; // 5-hour percent at which an unpinned chat moves to another account (default 90)
+  usage?: () => Promise<Usage[]>; // tests inject this; default asks the usage endpoint (60s cache)
 }
 
 export function expandFolder(input: string): string {
@@ -37,8 +43,25 @@ export class Chats {
   private clients = new Set<http.ServerResponse>();
   private opts: ChatsOpts;
 
+  // Latest 5-hour percent seen in any chat stream, per profile: fresher than the usage endpoint.
+  private streamQuota = new Map<string, { pct: number; at: number }>();
+
   constructor(opts: ChatsOpts = {}) {
     this.opts = opts;
+  }
+
+  get switchAt(): number {
+    return this.opts.switchAt ?? 90;
+  }
+
+  // Usage per profile, with the stream's numbers laid over the endpoint's where they are newer.
+  async usage(): Promise<Usage[]> {
+    const list = await (this.opts.usage ?? (() => collect(listProfiles())))();
+    return list.map((u) => {
+      const q = this.streamQuota.get(u.name);
+      if (!q || (u.fetchedAt ?? 0) > q.at) return u;
+      return { ...u, fiveHour: { pct: q.pct, resetsAt: u.fiveHour?.resetsAt ?? null, locked: u.fiveHour?.locked ?? null } };
+    });
   }
 
   private save(): void {
@@ -84,8 +107,16 @@ export class Chats {
       m.sessionId = ev.sessionId;
       this.save();
     }
+    if (ev.type === 'quota' && ev.fiveHour !== undefined && m) {
+      const pct = Math.round(ev.fiveHour * 100);
+      this.liveOf(chatId).fiveHour = pct;
+      this.streamQuota.set(m.profile, { pct, at: Date.now() });
+    }
     this.push(chatId, ev);
-    if (ev.type === 'result') this.setBusy(chatId, false);
+    if (ev.type === 'result') {
+      this.setBusy(chatId, false);
+      void this.afterTurn(chatId).catch(() => {});
+    }
     if (ev.type === 'exit') {
       this.liveOf(chatId).proc = undefined;
       this.setBusy(chatId, false);
@@ -101,19 +132,49 @@ export class Chats {
     return l.proc;
   }
 
+  // Quota check after each turn: an unpinned chat at the threshold continues on another account with
+  // --resume (same session); a pinned one gets a warning instead.
+  async afterTurn(chatId: string): Promise<void> {
+    const m = this.meta(chatId);
+    const l = this.liveOf(chatId);
+    const pct = l.fiveHour;
+    if (pct === undefined || pct < this.switchAt) return;
+    if (m.pinned) return this.push(chatId, { type: 'quota_warn', profile: m.profile, pct });
+    const to = nextAccount(m, pct, this.switchAt, await this.usage());
+    if (!to) return this.push(chatId, { type: 'quota_warn', profile: m.profile, pct, noTarget: true });
+    if (l.busy) return; // user already sent the next message on the old account; check again after it
+    const from = m.profile;
+    void l.proc?.close();
+    l.proc = undefined;
+    l.fiveHour = undefined;
+    m.profile = to;
+    this.save();
+    this.push(chatId, { type: 'switch', from, to, pct });
+  }
+
+  // Pinned chat → automatic account choice from now on.
+  unpin(id: string): void {
+    const m = this.meta(id);
+    m.pinned = false;
+    this.save();
+    void this.afterTurn(id).catch(() => {});
+  }
+
   state() {
     const profiles = listProfiles().map((p) => ({ name: p.name, email: readAccount(p).email ?? null, isMain: p.isMain }));
     const chats = this.metas.map((m) => ({ ...m, live: !!this.live.get(m.id)?.proc, busy: !!this.live.get(m.id)?.busy }));
     return { profiles, defaultProfile: getDefault(), chats, recentFolders: recentFolders(this.metas) };
   }
 
-  create(body: any): ChatMeta {
+  // profile "auto" (or none) = autoPick now and allow switching later; a named profile pins the chat.
+  async create(body: any): Promise<ChatMeta> {
     const folder = expandFolder(String(body?.folder ?? ''));
     if (!body?.folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw new Error(`thư mục không tồn tại: ${folder}`);
-    const profile = String(body?.profile ?? getDefault());
+    const auto = !body?.profile || body.profile === 'auto';
+    const profile = auto ? (autoPick(await this.usage())?.name ?? getDefault()) : String(body.profile);
     if (!findProfile(profile)) throw new Error(`không có profile "${profile}"`);
     const now = new Date().toISOString();
-    const m: ChatMeta = { id: randomUUID(), title: '', folder, profile, pinned: !!body?.pinned, createdAt: now, updatedAt: now };
+    const m: ChatMeta = { id: randomUUID(), title: '', folder, profile, pinned: !auto, createdAt: now, updatedAt: now };
     this.metas.push(m);
     this.save();
     return m;
@@ -170,20 +231,26 @@ export class Chats {
     });
   }
 
-  shutdown(): void {
-    for (const l of this.live.values()) l.proc?.close(true);
+  // Ends every claude process; resolves once all are gone (at most ~3s, then SIGTERM did it).
+  shutdown(): Promise<void> {
     for (const c of this.clients) c.end();
+    return Promise.all([...this.live.values()].map((l) => l.proc?.close(true))).then(() => {});
   }
 
-  api: Api = (req, res) => {
-    const m = req.path.match(/^\/api\/chats\/([\w-]+)(?:\/(messages|interrupt|permission|open))?$/);
+  api: Api = async (req, res) => {
+    const m = req.path.match(/^\/api\/chats\/([\w-]+)(?:\/(messages|interrupt|permission|open|unpin))?$/);
     if (req.method === 'GET' && req.path === '/api/state') return json(res, 200, this.state());
+    if (req.method === 'GET' && req.path === '/api/usage') {
+      const list = await this.usage();
+      return json(res, 200, { switchAt: this.switchAt, usage: list.map((u) => ({ name: u.name, state: u.state, fiveHour: u.fiveHour?.pct, sevenDay: u.sevenDay?.pct, resetsAt: u.fiveHour?.resetsAt ?? null })) });
+    }
     if (req.method === 'GET' && req.path === '/api/events') return this.subscribe(res);
-    if (req.method === 'POST' && req.path === '/api/chats') return json(res, 201, this.create(req.body));
+    if (req.method === 'POST' && req.path === '/api/chats') return json(res, 201, await this.create(req.body));
     if (!m) return;
     const [, id, action] = m;
     try {
       if (req.method === 'POST' && action === 'messages') return (this.send(id, String(req.body?.text ?? '')), json(res, 202, { ok: true }));
+      if (req.method === 'POST' && action === 'unpin') return (this.unpin(id), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'open') return (this.open(id), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'interrupt') return (this.interrupt(id), json(res, 202, { ok: true }));
       if (req.method === 'POST' && action === 'permission') {

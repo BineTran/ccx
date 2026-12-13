@@ -8,6 +8,8 @@ export type Item =
   | { kind: "permission"; requestId: string; tool: string; input: unknown; description?: string; answer?: boolean }
   | { kind: "notice"; text: string }
   | { kind: "end"; interrupted: boolean; error?: string }
+  | { kind: "switch"; from: string; to: string; pct: number }
+  | { kind: "warn"; profile: string; pct: number; noTarget?: boolean }
 
 export interface PaneState {
   items: Item[]
@@ -42,6 +44,8 @@ export function reduce(s: PaneState, e: ChatEvent): PaneState {
     case "notice": return { ...s, items: [...items, { kind: "notice", text: e.text }] }
     case "result":
       return e.interrupted || e.error ? { ...s, items: [...items, { kind: "end", interrupted: e.interrupted, error: e.error }] } : s
+    case "switch": return { ...s, quota: undefined, items: [...items, { kind: "switch", from: e.from, to: e.to, pct: e.pct }] }
+    case "quota_warn": return { ...s, items: [...items, { kind: "warn", profile: e.profile, pct: e.pct, noTarget: e.noTarget }] }
     case "quota": return { ...s, quota: { fiveHour: e.fiveHour, sevenDay: e.sevenDay } }
     case "status": return { ...s, busy: e.busy }
     case "exit":

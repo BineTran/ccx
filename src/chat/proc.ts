@@ -35,6 +35,7 @@ export class ChatProc {
   private stderr = '';
   private seq = 0;
   exited = false;
+  private done!: Promise<void>;
 
   constructor(o: ProcOpts) {
     this.proc = spawn(o.bin ?? process.env.CCX_CLAUDE_BIN ?? 'claude', claudeArgs(o), { cwd: o.cwd, env: o.env });
@@ -55,8 +56,11 @@ export class ChatProc {
     this.proc.on('error', (err) => {
       this.stderr += String(err);
     });
+    let finish!: () => void;
+    this.done = new Promise<void>((r) => (finish = r));
     this.proc.on('close', (code) => {
       this.exited = true;
+      finish();
       o.onEvent({ type: 'exit', code, stderr: code ? this.stderr.trim() || undefined : undefined });
     });
   }
@@ -89,13 +93,16 @@ export class ChatProc {
     return true;
   }
 
-  // Close stdin (claude saves the transcript and exits); SIGINT if it lingers.
-  close(signal = false): void {
-    if (this.exited) return;
-    if (signal) this.proc.kill('SIGINT');
-    else {
-      this.proc.stdin.end();
-      setTimeout(() => !this.exited && this.proc.kill('SIGINT'), 10_000).unref();
-    }
+  // Close stdin (claude saves the transcript and exits). Shutting down also sends SIGINT: an idle
+  // claude may treat SIGINT as "stop the turn" and stay up, so SIGTERM follows if it lingers.
+  // Resolves when the process is gone.
+  close(shutdown = false): Promise<void> {
+    if (this.exited) return Promise.resolve();
+    this.proc.stdin.end();
+    if (shutdown) this.proc.kill('SIGINT');
+    const later = (ms: number, sig: NodeJS.Signals) => setTimeout(() => !this.exited && this.proc.kill(sig), ms).unref();
+    later(shutdown ? 3_000 : 10_000, shutdown ? 'SIGTERM' : 'SIGINT');
+    if (!shutdown) later(20_000, 'SIGTERM');
+    return this.done;
   }
 }

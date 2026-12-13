@@ -12,6 +12,8 @@ export type ChatEvent =
   | { type: 'permission_answered'; requestId: string; allow: boolean }
   | { type: 'result'; ok: boolean; interrupted: boolean; error?: string; costUsd?: number; durationMs?: number }
   | { type: 'quota'; fiveHour?: number; sevenDay?: number; resetsAt?: number }
+  | { type: 'switch'; from: string; to: string; pct: number } // ccx: chat continues on another account
+  | { type: 'quota_warn'; profile: string; pct: number; noTarget?: boolean } // ccx: at threshold, not moved
   | { type: 'notice'; text: string }
   | { type: 'status'; busy: boolean }
   | { type: 'exit'; code: number | null; stderr?: string };

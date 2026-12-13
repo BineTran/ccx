@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { api, post } from "@/lib/api"
 import { connectEvents } from "@/chat/events"
 import { I } from "@/chat/icons"
 import { close, leaf, leaves, MAX_PANES, setChat, setRatio, split, type Node } from "@/chat/layout"
 import { NewChat } from "@/chat/NewChat"
 import { Pane } from "@/chat/Pane"
+import { OverlayProvider, useOverlay, type MenuRow } from "@/chat/overlay"
 import { drafts, NamesCtx, read, write } from "@/chat/prefs"
 import { Sidebar } from "@/chat/Sidebar"
 import { Split } from "@/chat/Split"
@@ -31,7 +31,9 @@ function useAnyBusy(ids: string[]) {
   return useSyncExternalStore(sub, () => ids.some((id) => storeOf(id).get().busy))
 }
 
-export function App() {
+function AppInner() {
+  const { menu: openMenu } = useOverlay()
+  const [renaming, setRenaming] = useState<string | null>(null)
   const [state, setState] = useState<AppState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [online, setOnline] = useState(true)
@@ -58,6 +60,13 @@ export function App() {
     return api<AppState>("/api/state").then(setState, (e) => setError(String(e.message ?? e)))
   }, [])
   useEffect(() => { load(); return connectEvents(setOnline, load) }, [load])
+  const splitRef = useRef<(down: boolean) => void>(() => {})
+  // ⌘D split right, ⌘⇧D split down (prototype v6), on the focused pane.
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "d") { e.preventDefault(); splitRef.current(e.shiftKey) } }
+    window.addEventListener("keydown", k)
+    return () => window.removeEventListener("keydown", k)
+  }, [])
 
   const panes = leaves(tree)
   const openIds = useMemo(() => new Set(panes.map((l) => l.chatId).filter(Boolean) as string[]), [panes])
@@ -84,6 +93,18 @@ export function App() {
   }
   const doSplit = (id: string, dir: "h" | "v") => { const [t, nid] = split(tree, id, dir); if (nid) { setTree(t); setFocus(nid) } }
   const doClose = (id: string) => setTree(panes.length > 1 ? close(tree, id) : setChat(tree, id, null))
+  const quota = Object.fromEntries((usage?.usage ?? []).map((u) => [u.name, u.fiveHour]))
+  splitRef.current = (down) => doSplit(focused.id, down ? "v" : "h")
+  // One menu for ⋯ and right click (prototype paneMenu).
+  const paneMenu = (id: string, chat?: ChatInfo): MenuRow[] => [
+    { label: "Split phải", icon: I.splitR, kbd: "⌘D", disabled: panes.length >= MAX_PANES, testid: "split-right", onSelect: () => doSplit(id, "h") },
+    { label: "Split xuống", icon: I.splitD, kbd: "⌘⇧D", disabled: panes.length >= MAX_PANES, testid: "split-down", onSelect: () => doSplit(id, "v") },
+    "-",
+    { label: "Đổi tên", icon: I.pen, disabled: !chat, testid: "rename-pane", onSelect: () => setRenaming(id) },
+    { label: "Chat mới trong pane này", icon: I.plus, disabled: !chat, testid: "new-here", onSelect: () => setTree(setChat(tree, id, null)) },
+    "-",
+    { label: "Đóng pane", icon: I.x, disabled: panes.length < 2 && !chat, testid: "close-pane", onSelect: () => doClose(id) },
+  ]
   // Sends the focused pane's unsent text to every open chat that is idle.
   const bcText = focused.chatId ? (drafts.get(focused.chatId) ?? "").trim() : ""
   const broadcast = () => {
@@ -99,28 +120,21 @@ export function App() {
       </Split>
     )
     const chat = n.chatId ? byId.get(n.chatId) : undefined
-    const closeBtn = panes.length > 1 || chat
-      ? <button className="ibtn" aria-label="Đóng pane" data-testid="close-pane" onClick={() => doClose(n.id)}>{I.x}</button>
-      : null
     return (
-      <ContextMenu key={n.id}>
-        <ContextMenuTrigger data-testid="pane-slot" data-leaf={n.id} onFocusCapture={() => setFocus(n.id)} onPointerDown={() => setFocus(n.id)}
-          className={`pane${focused.id === n.id && panes.length > 1 ? " focus" : ""}`}>
-          {chat
-            ? <Pane chat={chat} extra={closeBtn} />
-            : <div className="relative h-full overflow-y-auto">
-                {closeBtn && <div className="absolute top-2 right-2">{closeBtn}</div>}
-                <NewChat state={state} onCreated={(c) => { setState((s) => s && { ...s, chats: [...s.chats, c] }); setTree(setChat(tree, n.id, c.id)) }} />
-              </div>}
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuItem disabled={panes.length >= MAX_PANES} onClick={() => doSplit(n.id, "h")}>Split phải</ContextMenuItem>
-          <ContextMenuItem disabled={panes.length >= MAX_PANES} onClick={() => doSplit(n.id, "v")}>Split xuống</ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem disabled={!chat} onClick={() => setTree(setChat(tree, n.id, null))}>Chat mới trong pane này</ContextMenuItem>
-          <ContextMenuItem disabled={panes.length < 2 && !chat} onClick={() => doClose(n.id)}>Đóng pane</ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
+      <div key={n.id} data-testid="pane-slot" data-leaf={n.id} onFocusCapture={() => setFocus(n.id)} onPointerDown={() => setFocus(n.id)}
+        className={`pane${focused.id === n.id && panes.length > 1 ? " focus" : ""}`}
+        onContextMenu={(e) => {
+          if ((e.target as Element).closest("textarea, input, select")) return
+          e.preventDefault(); setFocus(n.id); openMenu(paneMenu(n.id, chat), e.clientX, e.clientY)
+        }}>
+        {chat
+          ? <Pane chat={chat} profiles={state.profiles} quota={quota} menu={() => paneMenu(n.id, chat)} onChanged={load}
+              renaming={renaming === n.id} setRenaming={(v) => setRenaming(v ? n.id : null)} />
+          : <div className="relative h-full overflow-y-auto">
+              {panes.length > 1 && <div className="absolute top-2 right-2"><button className="ibtn" aria-label="Đóng pane" data-testid="close-pane" onClick={() => doClose(n.id)}>{I.x}</button></div>}
+              <NewChat state={state} onCreated={(c) => { setState((s) => s && { ...s, chats: [...s.chats, c] }); setTree(setChat(tree, n.id, c.id)) }} />
+            </div>}
+      </div>
     )
   }
 
@@ -152,6 +166,10 @@ export function App() {
       </div>
     </NamesCtx.Provider>
   )
+}
+
+export function App() {
+  return <OverlayProvider><AppInner /></OverlayProvider>
 }
 
 export default App

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Chats, expandFolder } from '../src/chat/chats.ts';
+import { Chats, expandFolder, parseImages } from '../src/chat/chats.ts';
+import { historyEvents } from '../src/chat/history.ts';
 import { readChats } from '../src/chat/store.ts';
 import type { ChatEvent } from '../src/chat/normalize.ts';
 
@@ -431,4 +432,52 @@ test('slash commands: per-folder list from claude init (saved, not sent to the U
   assert.deepEqual(chats2.commands(folder).skills, ['fake-skill']);
   assert.deepEqual(chats2.commands(fs.mkdtempSync(path.join(home, 'slash-'))).skills, [], 'skills are per folder');
   chats2.shutdown();
+});
+
+// 1×1 PNG.
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test('pasted images: sent as image blocks, shown on the user event, validated', async () => {
+  const chats = new Chats();
+  const s = sink();
+  chats.subscribe(s.res);
+  const m = await chats.create({ folder: home, profile: 'main' });
+  chats.send(m.id, 'what is this', parseImages([{ mediaType: 'image/png', data: PNG }]));
+  await waitFor(() => s.evs(m.id).some((e) => e.type === 'result'));
+  assert.equal(text(s.evs(m.id)), 'echo: what is this [images=1]');
+  const u = s.evs(m.id).find((e) => e.type === 'user') as any;
+  assert.deepEqual(u.images, [`data:image/png;base64,${PNG}`]);
+
+  // Images alone are a message; the title falls back to "Image"; "/plan" with an image is a prompt, not a command.
+  const m2 = await chats.create({ folder: home, profile: 'main' });
+  chats.send(m2.id, '', parseImages([{ mediaType: 'image/png', data: PNG }, { mediaType: 'image/jpeg', data: PNG }]));
+  await waitFor(() => s.evs(m2.id).some((e) => e.type === 'result'));
+  assert.equal(text(s.evs(m2.id)), 'echo:  [images=2]');
+  assert.equal(readChats().find((c) => c.id === m2.id)?.title, 'Image');
+  chats.send(m2.id, '/plan look', parseImages([{ mediaType: 'image/png', data: PNG }]));
+  await waitFor(() => s.evs(m2.id).filter((e) => e.type === 'result').length === 2);
+  assert.ok(text(s.evs(m2.id)).endsWith('/plan look [images=1]'));
+
+  // Text only stays a plain string (fake echoes no image count).
+  chats.send(m2.id, 'plain');
+  await waitFor(() => s.evs(m2.id).filter((e) => e.type === 'result').length === 3);
+  assert.ok(text(s.evs(m2.id)).endsWith('echo: plain'));
+
+  assert.throws(() => chats.send(m2.id, '  '), /trống/);
+  assert.deepEqual(parseImages(undefined), []);
+  assert.throws(() => parseImages({}), /mảng/);
+  assert.throws(() => parseImages([{ mediaType: 'image/svg+xml', data: PNG }]), /ảnh phải là/);
+  assert.throws(() => parseImages([{ mediaType: 'image/png', data: 'not base64!' }]), /base64/);
+  assert.throws(() => parseImages(Array(6).fill({ mediaType: 'image/png', data: PNG })), /tối đa 5/);
+  chats.shutdown();
+});
+
+test('history: image blocks of a prompt land on its user event', () => {
+  const line = (content: unknown) => JSON.stringify({ type: 'user', message: { role: 'user', content } });
+  const img = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: PNG } };
+  const evs = historyEvents([line([img, { type: 'text', text: 'see this' }]), line([img])]);
+  assert.deepEqual(evs, [
+    { type: 'user', text: 'see this', images: [`data:image/png;base64,${PNG}`] },
+    { type: 'user', text: '', images: [`data:image/png;base64,${PNG}`] },
+  ]);
 });

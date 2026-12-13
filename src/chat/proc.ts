@@ -4,6 +4,9 @@ import readline from 'node:readline';
 import { normalize } from './normalize.ts';
 import type { ChatEvent } from './normalize.ts';
 
+// A pasted image as claude's stream-json input takes it (base64 without the data: prefix).
+export interface ChatImage { mediaType: string; data: string }
+
 // One `claude -p` process in stream-json mode. Ported from spike/chat/probe.ts (all 5 spike steps passed).
 export interface ProcOpts {
   cwd: string;
@@ -72,8 +75,12 @@ export class ChatProc {
     if (!this.exited) this.proc.stdin.write(JSON.stringify(obj) + '\n');
   }
 
-  send(text: string): void {
-    this.write({ type: 'user', message: { role: 'user', content: text } });
+  // Without images the content stays a plain string (unchanged); with images it is image blocks, then the text.
+  send(text: string, images: ChatImage[] = []): void {
+    const content = images.length
+      ? [...images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType, data: i.data } })), ...(text.trim() ? [{ type: 'text', text }] : [])]
+      : text;
+    this.write({ type: 'user', message: { role: 'user', content } });
   }
 
   interrupt(): void {

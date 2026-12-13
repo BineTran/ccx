@@ -45,7 +45,7 @@ const TYPES: Record<string, string> = {
   '.woff': 'font/woff',
 };
 
-const MAX_BODY = 1_000_000;
+const MAX_BODY = 30_000_000; // pasted images: up to 5 × 5 MB base64 per message
 
 export function json(res: http.ServerResponse, status: number, data: unknown): void {
   const body = JSON.stringify(data);

@@ -1,6 +1,6 @@
 {
   "name": "claude-tabs",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Many Claude Code accounts on one Mac: one CLAUDE_CONFIG_DIR profile per account, shared memory, usage of every account, per-tab switching.",
   "type": "module",
   "license": "MIT",

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { claudeEnv } from '../env.ts';
 import { findProfile, getDefault, listProfiles, readAccount } from '../profiles.ts';
 import { ChatProc } from './proc.ts';
+import type { ChatImage } from './proc.ts';
 import { readHistory } from './history.ts';
 import { scanSessions } from './sessions.ts';
 import { nextAccount } from './switch.ts';
@@ -69,6 +70,22 @@ export function ccxCommand(text: string): { cmd: 'plan' | 'model' | 'effort'; ar
 
 // Commands that need claude's terminal UI; in ccx they would do nothing useful, so ccx answers with a notice.
 // Seen in claude's init (terminal_slash_commands); claude's own list for the folder is added once known.
+// Pasted images (POST messages `images`): the types and sizes the Claude API takes (5 MB base64 each).
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+export const MAX_IMAGES = 5;
+const MAX_IMAGE_B64 = 5 * 1024 * 1024;
+export function parseImages(raw: unknown): ChatImage[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw new Error('images phải là mảng');
+  if (raw.length > MAX_IMAGES) throw new Error(`tối đa ${MAX_IMAGES} ảnh mỗi tin nhắn`);
+  return raw.map((i: any) => {
+    if (!IMAGE_TYPES.includes(i?.mediaType)) throw new Error(`ảnh phải là ${IMAGE_TYPES.join(', ')}`);
+    if (typeof i.data !== 'string' || !i.data || !/^[A-Za-z0-9+/]+=*$/.test(i.data)) throw new Error('ảnh phải là base64');
+    if (i.data.length > MAX_IMAGE_B64) throw new Error('ảnh quá 5 MB');
+    return { mediaType: i.mediaType, data: i.data };
+  });
+}
+
 export const TERMINAL_ONLY = ['doctor', 'color', 'focus', 'reload-plugins', 'send-to-project'];
 
 export function expandFolder(input: string): string {
@@ -374,9 +391,9 @@ export class Chats {
     return { chat: m, created: true };
   }
 
-  send(id: string, text: string): void {
-    if (!text.trim()) throw new Error('tin nhắn trống');
-    const c = ccxCommand(text);
+  send(id: string, text: string, images: ChatImage[] = []): void {
+    if (!text.trim() && !images.length) throw new Error('tin nhắn trống');
+    const c = images.length ? undefined : ccxCommand(text); // with images the text is a prompt, not a command
     if (c?.cmd === 'plan') {
       this.setMode(id, c.arg || this.meta(id).mode !== 'plan' ? 'plan' : 'default'); // bare /plan toggles
       if (!c.arg) return;
@@ -387,16 +404,16 @@ export class Chats {
       return c.cmd === 'model' ? this.setModel(id, c.arg) : this.setEffort(id, c.arg);
     }
     const m = this.meta(id);
-    const name = text.trim().match(/^\/([\w:-]+)(?:\s|$)/)?.[1];
+    const name = images.length ? undefined : text.trim().match(/^\/([\w:-]+)(?:\s|$)/)?.[1];
     if (name && this.terminalOnly(m.folder).includes(name))
       return this.push(id, { type: 'notice', text: `/${name} chỉ chạy trong terminal claude, không dùng được trong ccx chat` });
     const proc = this.ensureProc(m);
-    if (!m.title) m.title = text.trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (!m.title) m.title = text.trim().replace(/\s+/g, ' ').slice(0, 60) || 'Image';
     m.updatedAt = new Date().toISOString();
     this.save();
-    this.push(id, { type: 'user', text });
+    this.push(id, images.length ? { type: 'user', text, images: images.map((i) => `data:${i.mediaType};base64,${i.data}`) } : { type: 'user', text });
     this.setBusy(id, true);
-    proc.send(text);
+    proc.send(text, images);
   }
 
   interrupt(id: string): void {
@@ -485,7 +502,7 @@ export class Chats {
     if (!m) return;
     const [, id, action] = m;
     try {
-      if (req.method === 'POST' && action === 'messages') return (this.send(id, String(req.body?.text ?? '')), json(res, 202, { ok: true }));
+      if (req.method === 'POST' && action === 'messages') return (this.send(id, String(req.body?.text ?? ''), parseImages(req.body?.images)), json(res, 202, { ok: true }));
       if (req.method === 'POST' && action === 'unpin') return (this.unpin(id), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'model') return (this.setModel(id, req.body?.model), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'effort') return (this.setEffort(id, req.body?.effort), json(res, 200, { ok: true }));

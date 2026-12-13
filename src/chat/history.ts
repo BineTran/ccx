@@ -64,15 +64,24 @@ export function historyEvents(lines: string[]): ChatEvent[] {
         else if (!c.startsWith('<')) out.push({ type: 'user', text: c }); // other <…> lines are CLI noise
         continue;
       }
+      // Pasted images (base64 image blocks) go on the prompt's bubble; images alone still make one.
+      const images = (Array.isArray(c) ? c : [])
+        .filter((b: any) => b?.type === 'image' && b.source?.type === 'base64' && b.source.data)
+        .map((b: any) => `data:${b.source.media_type};base64,${b.source.data}`);
+      let shown = false;
       for (const b of Array.isArray(c) ? c : []) {
         if (b?.type === 'tool_result') {
           const content = typeof b.content === 'string' ? b.content : Array.isArray(b.content) ? b.content.map((x: any) => x?.text ?? '').join('') : '';
           out.push({ type: 'tool_result', id: b.tool_use_id, content, isError: !!b.is_error });
         } else if (b?.type === 'text' && typeof b.text === 'string') {
           if (b.text.startsWith('[Request interrupted')) out.push({ type: 'result', ok: false, interrupted: true });
-          else if (!b.text.startsWith('<')) out.push({ type: 'user', text: b.text });
+          else if (!b.text.startsWith('<')) {
+            out.push(images.length && !shown ? { type: 'user', text: b.text, images } : { type: 'user', text: b.text });
+            shown = true;
+          }
         }
       }
+      if (images.length && !shown) out.push({ type: 'user', text: '', images });
       continue;
     }
     for (const b of Array.isArray(c) ? c : []) {

@@ -6,7 +6,7 @@ export interface SlashCommands { commands: string[]; skills: string[]; terminal:
 
 export type ChatEvent =
   | { type: 'init'; sessionId: string; model?: string; cwd?: string; profile?: string; slash?: SlashCommands } // profile: added by ccx; slash: kept by ccx, not sent to the UI
-  | { type: 'user'; text: string }
+  | { type: 'user'; text: string; images?: string[] } // images: data URLs of pasted images
   | { type: 'text'; text: string }
   | { type: 'thinking'; text: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown }

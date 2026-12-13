@@ -8,6 +8,7 @@ import { drafts, useAcct } from "./prefs"
 import { STATUS, statusOf } from "./status"
 import { storeOf } from "./store"
 import { useSlash } from "./slash"
+import { useImages } from "./images"
 import type { ChatInfo, ProfileInfo } from "./types"
 
 const short = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
@@ -22,6 +23,7 @@ interface Props {
   switchAt: number
   index: number // P1, P2… in the header
   menu: () => MenuRow[] // shared pane menu (⋯ and right click)
+  onClose?: () => void // quick close (×): closes the pane, or empties the last one
   renaming: boolean
   setRenaming: (v: boolean) => void
   onChanged: () => void // reload the chat list after a server-side change
@@ -29,7 +31,7 @@ interface Props {
 
 // One chat pane: header `.ph` (P badge, title, path, account pill, status), `.body` messages, composer `.cw`.
 // Rendered inside App's `.pane` element; `display: contents` keeps that flex column.
-export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, setRenaming, onChanged }: Props) {
+export function Pane({ chat, profiles, quota, switchAt, index, menu, onClose, renaming, setRenaming, onChanged }: Props) {
   const { menu: openMenu, toast } = useOverlay()
   const store = storeOf(chat.id)
   const acctName = useAcct()
@@ -38,6 +40,7 @@ export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, s
   useEffect(() => { drafts.set(chat.id, draft) }, [chat.id, draft])
   const [error, setError] = useState<string | null>(null)
   const slash = useSlash({ folder: chat.folder, sessionId: s.sessionId, draft, setDraft })
+  const att = useImages()
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   useEffect(() => {
@@ -46,13 +49,16 @@ export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, s
   }, [s.items])
 
   const run = (p: Promise<unknown>) => p.then(() => setError(null), (e) => setError(String(e.message ?? e)))
+  // Pasted images go with the composer's text only (not with suggestion chips).
   const send = (raw = draft) => {
     const text = raw.trim()
-    if (!text || s.busy) return
-    if (raw === draft) setDraft("")
+    const images = raw === draft ? att.payload() : []
+    if ((!text && !images.length) || s.busy) return
+    if (raw === draft) { setDraft(""); att.clear() }
     stick.current = true
-    run(post(`/api/chats/${chat.id}/messages`, { text }))
+    run(post(`/api/chats/${chat.id}/messages`, images.length ? { text, images } : { text }))
   }
+  const canSend = !!draft.trim() || att.images.length > 0
   const stop = () => run(post(`/api/chats/${chat.id}/interrupt`))
   const answer: Answer = (requestId, allow, always, o) => run(post(`/api/chats/${chat.id}/permission`, { requestId, allow, always, ...o }))
   const mode = s.mode ?? chat.mode ?? "default"
@@ -106,6 +112,7 @@ export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, s
         <span className={`st ${cls}`} data-testid="status">{stIcon}{txt}{st === "done" && s.durationMs ? ` · ${Math.max(1, Math.round(s.durationMs / 1000))}s` : ""}</span>
         <button type="button" className="ibtn" data-testid="pane-menu" data-pop-trigger aria-label="Pane menu" aria-haspopup="menu"
           onClick={(e) => openMenu(menu(), ...at(e, e.currentTarget.offsetWidth - 240))}>{I.more}</button>
+        {onClose && <button type="button" className="ibtn" data-testid="pane-close" aria-label="Close pane" title="Close pane" onClick={onClose}>{I.x}</button>}
       </header>
       <div className="main">
         <div ref={scroller} className="body" onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60 }}>
@@ -118,9 +125,10 @@ export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, s
           </div>
           <div className="composer">
             {slash.menu}
+            {att.strip}
             <textarea data-testid="composer" rows={2} aria-label="Message" value={draft}
-              placeholder={s.busy ? "Running… type ahead, send when done" : "Continue conversation… Enter to send, Shift+Enter for new line"}
-              onChange={(e) => setDraft(e.target.value)}
+              placeholder={s.busy ? "Running… type ahead, send when done" : "Continue conversation… Enter to send, Shift+Enter for new line, ⌘V pastes images"}
+              onChange={(e) => setDraft(e.target.value)} onPaste={att.onPaste}
               onKeyDown={(e) => {
                 if (slash.onKeyDown(e)) return
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() }
@@ -147,7 +155,7 @@ export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, s
               <span className="sid mono" data-testid="session">{sessionId ? `session ${sessionId.slice(0, 8)}` : "no session"}</span>
               {s.busy
                 ? <button type="button" className="send stop" data-testid="stop" aria-label="Stop (Esc)" title="Stop (Esc)" onClick={stop}>{I.stop}</button>
-                : <button type="submit" className={`send${draft.trim() ? " ready" : ""}`} data-testid="send" aria-label="Send (Enter)" title="Send (Enter)" disabled={!draft.trim()}>{I.send}</button>}
+                : <button type="submit" className={`send${canSend ? " ready" : ""}`} data-testid="send" aria-label="Send (Enter)" title="Send (Enter)" disabled={!canSend}>{I.send}</button>}
               </span>
             </div>
           </div>

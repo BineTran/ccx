@@ -24,7 +24,10 @@ const result = (extra = {}) => out({ type: 'result', subtype: 'success', is_erro
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
   const m = JSON.parse(line);
   if (m.type === 'user') {
-    const text = m.message.content;
+    // Content is a string, or (pasted images) image blocks then a text block: echo the text and the image count.
+    const c = m.message.content;
+    const images = Array.isArray(c) ? c.filter((x) => x.type === 'image' && x.source?.type === 'base64' && x.source.data).length : 0;
+    const text = Array.isArray(c) ? c.filter((x) => x.type === 'text').map((x) => x.text).join('') + ` [images=${images}]` : c;
     if (text.includes('think')) out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'Considering the request.' } } });
     if (text.includes('tool')) {
       out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'read1', name: 'Read', input: { file_path: 'README.md' } }] } });

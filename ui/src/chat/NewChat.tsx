@@ -6,6 +6,7 @@ import { AccountPill, accountRows, accountView, EffortPick, predictAuto, Profile
 import { useOverlay, type MenuRow } from "./overlay"
 import { MODELS } from "./Pane"
 import { useSlash } from "./slash"
+import { useImages } from "./images"
 import type { AppState, ChatInfo } from "./types"
 
 const short = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
@@ -33,6 +34,7 @@ interface Props {
   switchAt: number
   index: number
   menu: () => MenuRow[]
+  onClose?: () => void // quick close (×): closes the pane, or empties the last one
   onCreated: (c: ChatInfo) => void
   onOpen: (c: ChatInfo) => void
   openIds: Set<string>
@@ -40,7 +42,7 @@ interface Props {
 
 // Empty pane: hero, highlighted composer (model / effort / folder / profile picked before the
 // first message), suggestion cards and recent chats of the folder. The first send creates the chat.
-export function NewChat({ state, quota, switchAt, index, menu, onCreated, onOpen, openIds }: Props) {
+export function NewChat({ state, quota, switchAt, index, menu, onClose, onCreated, onOpen, openIds }: Props) {
   const { menu: openMenu } = useOverlay()
   const folders = [...new Set([state.cwd, ...state.recentFolders].filter((f): f is string => !!f))]
   const [folder, setFolder] = useState(folders[0] ?? "")
@@ -52,14 +54,17 @@ export function NewChat({ state, quota, switchAt, index, menu, onCreated, onOpen
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const slash = useSlash({ folder, draft, setDraft })
+  const att = useImages()
 
+  // Pasted images go with the composer's text only (not with the suggestion cards).
   const send = (raw = draft) => {
     const text = raw.trim()
-    if (!text || busy) return
+    const images = raw === draft ? att.payload() : []
+    if ((!text && !images.length) || busy) return
     if (!folder.trim()) { setError("Pick a folder first."); setTyping(true); return }
     setBusy(true)
     post<ChatInfo>("/api/chats", { folder, profile, ...(model ? { model } : {}), ...(effort !== "default" ? { effort } : {}) })
-      .then(async (c) => { await post(`/api/chats/${c.id}/messages`, { text }); onCreated({ ...c, live: true, busy: true }) })
+      .then(async (c) => { await post(`/api/chats/${c.id}/messages`, images.length ? { text, images } : { text }); if (images.length) att.clear(); onCreated({ ...c, live: true, busy: true }) })
       .catch((e) => { setError(String(e.message ?? e)); setBusy(false) })
   }
   const autoTo = predictAuto(state.profiles.map((p) => p.name), quota, switchAt, state.defaultProfile)
@@ -77,6 +82,7 @@ export function NewChat({ state, quota, switchAt, index, menu, onCreated, onOpen
         <span className="st"><span className="pdot" />idle</span>
         <button type="button" className="ibtn" data-testid="pane-menu" data-pop-trigger aria-label="Pane menu" aria-haspopup="menu"
           onClick={(e) => openMenu(menu(), ...at(e, e.currentTarget.offsetWidth - 240))}>{I.more}</button>
+        {onClose && <button type="button" className="ibtn" data-testid="pane-close" aria-label="Close pane" title="Close pane" onClick={onClose}>{I.x}</button>}
       </header>
       <div className="main empty">
         <div className="body">
@@ -88,9 +94,11 @@ export function NewChat({ state, quota, switchAt, index, menu, onCreated, onOpen
           <div className="chips" />
           <div className="composer hl">
             {slash.menu}
+            {att.strip}
             <textarea data-testid="composer" rows={2} aria-label="Message" value={draft} autoFocus
               placeholder={`Ask anything in ${folder ? base(folder) : "this folder"}... (Enter to send, Shift+Enter for new line)`}
               onChange={(e) => setDraft(e.target.value)}
+              onPaste={att.onPaste}
               onKeyDown={(e) => { if (slash.onKeyDown(e)) return; if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} />
             <div className="cfoot">
               <label className="tipw" data-tip="Model for the first turn. Switching models mid-chat keeps the current session.">{I.cpu}
@@ -114,7 +122,7 @@ export function NewChat({ state, quota, switchAt, index, menu, onCreated, onOpen
               <span className="composer-right">
               <ProfileChip v={v} title={autoTip ?? "Profile used for this message"} />
               <span className="sid mono">no session</span>
-              <button type="submit" className={`send${draft.trim() && !busy ? " ready" : ""}`} data-testid="create" aria-label="Send (Enter)" title="Send (Enter)" disabled={busy || !draft.trim()}>{busy ? I.spin : I.send}</button>
+              <button type="submit" className={`send${(draft.trim() || att.images.length) && !busy ? " ready" : ""}`} data-testid="create" aria-label="Send (Enter)" title="Send (Enter)" disabled={busy || (!draft.trim() && !att.images.length)}>{busy ? I.spin : I.send}</button>
               </span>
             </div>
           </div>

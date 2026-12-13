@@ -16,6 +16,9 @@ import type { AppState, ChatInfo, CliSession, UsageInfo } from "@/chat/types"
 const LAYOUT_KEY = "ccx-layout"
 const THEME_KEY = "ccx-theme" // "light" | "dark" | null (follow the system)
 const SIDE_KEY = "ccx-side-open"
+const SIDE_W_KEY = "ccx-side-width"
+const SIDE_W = 268, SIDE_MIN = 200, SIDE_MAX = 480
+const clampSide = (w: number) => Math.min(SIDE_MAX, Math.max(SIDE_MIN, Math.round(w)))
 
 const darkQuery = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : null
 const useSystemDark = () => useSyncExternalStore(
@@ -39,6 +42,8 @@ function AppInner() {
   const [tree, setTreeRaw] = useState<Node>(() => read<Node>(LAYOUT_KEY, leaf()))
   const [theme, setThemeRaw] = useState<"light" | "dark" | null>(() => read(THEME_KEY, null))
   const [sideOpen, setSideRaw] = useState(() => read(SIDE_KEY, window.innerWidth > 700))
+  const [sideW, setSideWRaw] = useState(() => clampSide(read(SIDE_W_KEY, SIDE_W)))
+  const setSideW = (w: number) => { const v = clampSide(w); setSideWRaw(v); write(SIDE_W_KEY, v) }
   const [poolOpen, setPool] = useState(false)
   const accounts = useAccountsShown() // false: accounts hidden everywhere, quota bar included
   const [focus, setFocus] = useState<string | null>(null)
@@ -104,11 +109,11 @@ function AppInner() {
       pick(st.chats.find((c) => c.id === chat.id) ?? { ...chat, live: false, busy: false }, where)
     } catch (e: any) { toast(String(e?.message ?? e)) }
   }
-  // "New chat": reuse an empty pane, else split the focused one, else clear the focused one.
+  // "New chat": reuse an empty pane, else turn the focused pane into a new chat. Never splits (split lives in ⋯).
   const newChat = () => {
     const empty = panes.find((l) => !l.chatId)
     if (empty) setFocus(empty.id)
-    else { const [t, nid] = split(tree, focused.id, "h"); if (nid) { setTree(t); setFocus(nid) } else setTree(setChat(tree, focused.id, null)) }
+    else setTree(setChat(tree, focused.id, null))
     if (window.innerWidth <= 700) setSide(false)
   }
   const doSplit = (id: string, dir: "h" | "v") => { const [t, nid] = split(tree, id, dir); if (nid) { setTree(t); setFocus(nid) } }
@@ -126,6 +131,7 @@ function AppInner() {
     { label: "New chat in this pane", icon: I.plus, disabled: !chat, testid: "new-here", onSelect: () => setTree(setChat(tree, id, null)) },
     "-",
     { label: "Close pane", icon: I.x, disabled: panes.length < 2 && !chat, testid: "close-pane", onSelect: () => doClose(id) },
+    { label: "Close other panes", icon: I.one, disabled: panes.length < 2, testid: "close-others", onSelect: () => { setTree(leaf(panes.find((l) => l.id === id)?.chatId ?? null)); setFocus(null) } },
   ]
   // Sends the focused pane's unsent text to every open chat that is idle.
   const bcText = focused.chatId ? (drafts.get(focused.chatId) ?? "").trim() : ""
@@ -151,9 +157,9 @@ function AppInner() {
           e.preventDefault(); setFocus(n.id); openMenu(paneMenu(n.id, chat), e.clientX, e.clientY)
         }}>
         {chat
-          ? <Pane chat={chat} profiles={state.profiles} quota={quota} switchAt={switchAt} index={index} menu={() => paneMenu(n.id, chat)} onChanged={load}
+          ? <Pane chat={chat} profiles={state.profiles} quota={quota} switchAt={switchAt} index={index} menu={() => paneMenu(n.id, chat)} onClose={() => doClose(n.id)} onChanged={load}
               renaming={renaming === n.id} setRenaming={(v) => setRenaming(v ? n.id : null)} />
-          : <NewChat state={state} quota={quota} switchAt={switchAt} index={index} openIds={openIds} menu={() => paneMenu(n.id)}
+          : <NewChat state={state} quota={quota} switchAt={switchAt} index={index} openIds={openIds} menu={() => paneMenu(n.id)} onClose={panes.length > 1 ? () => doClose(n.id) : undefined}
               onOpen={(c) => setTree(setChat(tree, n.id, c.id))}
               onCreated={(c) => { setState((s) => s && { ...s, chats: [...s.chats, c] }); setTree(setChat(tree, n.id, c.id)); load() }} />}
       </div>
@@ -163,20 +169,11 @@ function AppInner() {
   return (
     <>
       <div id="loader" aria-hidden="true" className={anyBusy ? "on" : ""} />
-      <div className={`app${sideOpen ? "" : " noside"}${poolOpen ? " pooled" : ""}`}>
+      <div className={`app${sideOpen ? "" : " noside"}${poolOpen ? " pooled" : ""}`} style={{ "--side-w": `${sideW}px` } as React.CSSProperties}>
         <header className="topbar">
           <div className="topbar-left">
             <button className="icon-btn" aria-label="Toggle chat list" title="Toggle chat list" aria-expanded={sideOpen} onClick={() => setSide(!sideOpen)}>{I.side}</button>
             <div className="brand"><span className="brand-logo" aria-hidden="true">cx</span>ccx chat</div>
-            <span className="divider-v" />
-            <div className="pane-controls" role="group" aria-label="Pane layout">
-              <button type="button" className={`pane-pill-btn${panes.length === 1 ? " active" : ""}`} data-testid="one-pane" title="Single pane" aria-label="Single pane"
-                onClick={() => { setTree(leaf(focused.chatId)); setFocus(null) }}>{I.one}</button>
-              <button type="button" className="pane-pill-btn" data-testid="top-split-right" title="Split right" aria-label="Split right" disabled={panes.length >= MAX_PANES}
-                onClick={() => doSplit(focused.id, "h")}>{I.splitR}<span className="kbd">⌘D</span></button>
-              <button type="button" className="pane-pill-btn" data-testid="top-split-down" title="Split down" aria-label="Split down" disabled={panes.length >= MAX_PANES}
-                onClick={() => doSplit(focused.id, "v")}>{I.splitD}<span className="kbd">⌘⇧D</span></button>
-            </div>
             {!online && <span className="offline" role="status">{I.off}Server disconnected</span>}
           </div>
           <div className="topbar-right">
@@ -190,6 +187,7 @@ function AppInner() {
         <div className="workspace">
           <aside className="sidebar" aria-label="Chats"><Sidebar state={state} openIds={openIds} focusChat={focused.chatId ?? undefined} quota={quota} switchAt={switchAt} sessions={sessions} onPickSession={pickSession} onPick={pick} onNew={newChat}
             onClose={() => setSide(false)} paneMenu={(cid) => { const l = panes.find((x) => x.chatId === cid)!; return paneMenu(l.id, byId.get(cid)) }} /></aside>
+          {sideOpen && <SideResizer width={sideW} onWidth={setSideW} />}
           <main className="panes-stage">{render(tree)}</main>
           {poolOpen && accounts && <PoolDrawer info={usage} state={state} onClose={() => setPool(false)} onSaved={load} />}
           <div className="scrim" onClick={() => { setSide(false); setPool(false) }} />
@@ -198,6 +196,30 @@ function AppInner() {
       </div>
     </>
   )
+}
+
+// Drag handle on the sidebar's right edge (same pointer-capture drag as Split). Arrows ±16px, double-click resets.
+function SideResizer({ width, onWidth }: { width: number; onWidth: (w: number) => void }) {
+  const down = (e: React.PointerEvent<HTMLDivElement>) => {
+    const side = e.currentTarget.previousElementSibling
+    if (!side) return
+    e.preventDefault()
+    const d = e.currentTarget, app = d.closest(".app"), box = side.getBoundingClientRect()
+    const grab = e.clientX - box.right // where in the handle the pointer took it, so the edge does not jump
+    d.setPointerCapture(e.pointerId)
+    d.classList.add("drag"); app?.classList.add("resizing")
+    const move = (ev: PointerEvent) => onWidth(ev.clientX - grab - box.left)
+    const up = () => { d.classList.remove("drag"); app?.classList.remove("resizing"); d.removeEventListener("pointermove", move); d.removeEventListener("pointerup", up) }
+    d.addEventListener("pointermove", move)
+    d.addEventListener("pointerup", up)
+  }
+  const key = (e: React.KeyboardEvent) => {
+    const step = ({ ArrowLeft: -16, ArrowRight: 16 } as Record<string, number>)[e.key]
+    if (step) { e.preventDefault(); onWidth(width + step) }
+  }
+  return <div className="side-resizer" data-testid="side-resizer" tabIndex={0} role="separator" aria-orientation="vertical" aria-label="Drag to resize chat list"
+    aria-valuenow={width} aria-valuemin={SIDE_MIN} aria-valuemax={SIDE_MAX} title="Drag to resize, double-click to reset"
+    onPointerDown={down} onKeyDown={key} onDoubleClick={() => onWidth(SIDE_W)} />
 }
 
 export function App() {

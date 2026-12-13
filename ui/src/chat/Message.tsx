@@ -206,7 +206,12 @@ export function Messages({ items, busy, profile, model, pinned, onAnswer, onToAu
 function Line({ it, pinned, busy, onToAuto }: { it: Item; pinned?: boolean; busy: boolean; onToAuto: () => void }) {
   const acct = useAcct()
   switch (it.kind) {
-    case "user": return <div className="u-row" data-testid="msg-user"><div className="u"><p style={{ whiteSpace: "pre-wrap" }}>{it.text}</p></div></div>
+    case "user": return (
+      <div className="u-row" data-testid="msg-user"><div className="u">
+        {it.images?.length ? <div className="u-imgs">{it.images.map((src, i) => <img key={i} src={src} alt={`Image ${i + 1}`} data-testid="msg-image" />)}</div> : null}
+        {it.text && <p style={{ whiteSpace: "pre-wrap" }}>{it.text}</p>}
+      </div></div>
+    )
     case "model": return <div className="mdiv" data-testid="msg-model"><span>{I.cpu}Switched to {modelName(it.model)} from this turn · same session</span></div>
     case "effort": return <div className="mdiv" data-testid="msg-effort"><span>{I.cpu}Effort {it.effort ?? "default"} from this turn · same session</span></div>
     case "mode": return <div className="mdiv" data-testid="msg-mode"><span>{I.cpu}{modeName(it.mode)} from here</span></div>

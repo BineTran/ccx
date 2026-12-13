@@ -2,7 +2,7 @@ import type { ChatEvent } from "./types"
 
 // What one pane draws. Rebuilt from events, so a snapshot after reload gives the same picture.
 export type Item =
-  | { kind: "user"; text: string }
+  | { kind: "user"; text: string; images?: string[] } // images: data URLs of pasted images
   | { kind: "assistant"; text: string; thinking: string; profile?: string; model?: string; thinkStart?: number; thinkEnd?: number }
   | { kind: "tool"; id: string; name: string; input: unknown; result?: string; isError?: boolean; start?: number; end?: number }
   | { kind: "permission"; requestId: string; tool: string; input: unknown; description?: string; rule?: string; answer?: boolean; always?: string; auto?: boolean }
@@ -35,7 +35,7 @@ export function reduce(s: PaneState, e: ChatEvent, now?: number): PaneState {
   const replaceLast = (it: Item) => [...items.slice(0, -1), it]
   switch (e.type) {
     case "init": return { ...s, sessionId: e.sessionId, model: e.model ?? s.model, profile: e.profile ?? s.profile }
-    case "user": return { ...s, done: false, durationMs: undefined, items: [...items, { kind: "user", text: e.text }] }
+    case "user": return { ...s, done: false, durationMs: undefined, items: [...items, { kind: "user", text: e.text, ...(e.images?.length ? { images: e.images } : {}) }] }
     case "text":
     case "thinking": {
       const a: Extract<Item, { kind: "assistant" }> = last?.kind === "assistant" ? { ...last } : { kind: "assistant", text: "", thinking: "", profile: s.profile, model: s.model }

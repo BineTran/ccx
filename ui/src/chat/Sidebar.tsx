@@ -50,7 +50,7 @@ function Item({ c, open, cur, quota, switchAt, onClick, onMenu }: { c: ChatInfo;
         <span className="r1"><span className="t">{c.title || "Untitled"}</span><span className="w">{open ? txt : ago(c.updatedAt)}</span></span>
         <span className="r2">
           {shown && <span className={`sidebar-profile-pill p-${v.tone}`} data-testid="chat-profile" title={`${v.mode}${v.pct !== undefined ? ` · ${v.pct}% of 5h quota` : ""}`}>{v.mark} {v.name}</span>}
-          {c.branch && <span className="branch-tag" data-testid="chat-branch" title={c.branch}>{I.branch}{c.branch}</span>}
+          {c.branch && <span className="branch-tag" data-testid="chat-branch" title={c.branch}>{I.branch}<span className="bt">{c.branch}</span></span>}
           {c.pinned ? <span className="pin-badge">★ pinned</span> : !c.sessionId && <span className="nosess">• no session</span>}
         </span>
       </span>
@@ -72,7 +72,7 @@ function CliItem({ s, autoTo, quota, switchAt, onClick, onMenu }: { s: CliSessio
           {shown && <span className={`sidebar-profile-pill p-${v.tone}${guess ? " guess" : ""}`} data-testid="chat-profile"
             title={`${guess ? `Account unknown (older transcript): Auto would open it on ${v.name}` : `Ran on ${v.name}`}${v.pct !== undefined ? ` · ${v.pct}% of 5h quota` : ""}`}>{v.mark} {v.name}</span>}
           <span className="sidebar-profile-pill p-cli" data-testid="cli-tag" title="Started outside ccx chat (terminal, IDE, desktop)">cli</span>
-          {s.branch && <span className="branch-tag" title={s.branch}>{I.branch}{s.branch}</span>}
+          {s.branch && <span className="branch-tag" title={s.branch}>{I.branch}<span className="bt">{s.branch}</span></span>}
           {s.active && <span className="nosess" data-testid="cli-active" title="Written in the last 2 minutes: it may still be open in a terminal">• active in terminal</span>}
         </span>
       </span>

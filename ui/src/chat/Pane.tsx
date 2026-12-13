@@ -43,7 +43,7 @@ export function Pane({ chat }: { chat: ChatInfo }) {
           <span className={`size-2 rounded-full ${s.busy ? "animate-pulse bg-amber-500" : "bg-emerald-500"}`} />
           {s.busy ? "đang chạy" : "rảnh"}
         </span>
-        {s.quota?.fiveHour !== undefined && <span className="text-muted-foreground" title="Quota 5 giờ của account này">5h {Math.round(s.quota.fiveHour * 100)}%</span>}
+        {s.quota?.fiveHour !== undefined && <span className="shrink-0 whitespace-nowrap text-muted-foreground" title="Quota 5 giờ của account này">5h {Math.round(s.quota.fiveHour * 100)}%</span>}
       </header>
       <div ref={scroller} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 }}
         className="min-h-0 flex-1 overflow-y-auto">

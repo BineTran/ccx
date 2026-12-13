@@ -7,6 +7,7 @@ import { claudeEnv } from '../env.ts';
 import { findProfile, getDefault, listProfiles, readAccount } from '../profiles.ts';
 import { ChatProc } from './proc.ts';
 import { readHistory } from './history.ts';
+import { scanSessions } from './sessions.ts';
 import { nextAccount } from './switch.ts';
 import { autoPick, collect } from '../usage.ts';
 import type { Usage } from '../usage.ts';
@@ -282,6 +283,26 @@ export class Chats {
     return m;
   }
 
+  // Claude Code sessions not yet in ccx chat (terminal, IDE, desktop runs).
+  sessions() {
+    return scanSessions(new Set(this.metas.flatMap((m) => (m.sessionId ? [m.sessionId] : []))));
+  }
+
+  // Brings an outside session into ccx chat: Auto profile, its transcript as history, --resume on send.
+  // Same session twice gives the same chat.
+  async importSession(sessionId: unknown): Promise<{ chat: ChatMeta; created: boolean }> {
+    const sid = String(sessionId ?? '');
+    const have = this.metas.find((m) => m.sessionId === sid);
+    if (have) return { chat: have, created: false };
+    const s = this.sessions().find((x) => x.sessionId === sid);
+    if (!s) throw new Error(`no Claude Code session "${sid}" (or its folder is gone)`);
+    const profile = autoPick(await this.usage())?.name ?? getDefault();
+    const m: ChatMeta = { id: randomUUID(), title: s.title, folder: s.folder, profile, pinned: false, sessionId: sid, createdAt: s.updatedAt, updatedAt: s.updatedAt };
+    this.metas.push(m);
+    this.save();
+    return { chat: m, created: true };
+  }
+
   send(id: string, text: string): void {
     if (!text.trim()) throw new Error('tin nhắn trống');
     const m = this.meta(id);
@@ -363,6 +384,15 @@ export class Chats {
     }
     if (req.method === 'GET' && req.path === '/api/events') return this.subscribe(res);
     if (req.method === 'POST' && req.path === '/api/chats') return json(res, 201, await this.create(req.body));
+    if (req.method === 'GET' && req.path === '/api/sessions') return json(res, 200, { sessions: this.sessions() });
+    if (req.method === 'POST' && req.path === '/api/chats/import') {
+      try {
+        const r = await this.importSession(req.body?.sessionId);
+        return json(res, r.created ? 201 : 200, r.chat);
+      } catch (e: any) {
+        return json(res, 400, { error: String(e?.message ?? e) });
+      }
+    }
     if (!m) return;
     const [, id, action] = m;
     try {

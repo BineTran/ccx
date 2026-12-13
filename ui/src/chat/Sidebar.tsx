@@ -6,14 +6,17 @@ import { accountView, type Quota } from "./account"
 import { read, write } from "./prefs"
 import { STATUS, statusOf, type Status } from "./status"
 import { storeOf } from "./store"
-import type { AppState, ChatInfo } from "./types"
+import type { AppState, ChatInfo, CliSession } from "./types"
 
 // Sidebar (Studio redesign card): header with count + "New chat", search (⌘K), filter chips that open menus
 // (kept in localStorage), chats grouped by folder, two-line items (account pill, git branch); right click on a closed chat opens it.
+// Claude Code sessions started outside ccx (terminal, IDE) are listed too, marked "cli"; opening one imports it.
 const base = (p: string) => p.split("/").filter(Boolean).at(-1) ?? p
 const FILTER_KEY = "ccx-side-filter"
-type Filter = { q: string; prof: string; folder: string; st: string }
-const F0: Filter = { q: "", prof: "all", folder: "all", st: "all" }
+type Filter = { q: string; prof: string; folder: string; st: string; src: string }
+const F0: Filter = { q: "", prof: "all", folder: "all", st: "all", src: "all" }
+const SRC_LABEL: Record<string, string> = { ccx: "ccx chats", cli: "Claude Code sessions" }
+type Row = { kind: "chat"; c: ChatInfo; at: string } | { kind: "cli"; s: CliSession; at: string }
 const stGroup = (s: Status) => (s === "thinking" || s === "tool" || s === "streaming" ? "running" : s === "waiting" ? "waiting" : s === "done" ? "done" : "idle")
 const ST_LABEL: Record<string, string> = { running: "Running", waiting: "Waiting for you", done: "Done", idle: "Idle / stopped" }
 const statusOfChat = (id: string) => statusOf(storeOf(id).get())
@@ -25,7 +28,9 @@ interface Props {
   focusChat?: string
   quota: Quota
   switchAt: number
+  sessions: CliSession[]
   onPick: (c: ChatInfo, where: Where) => void
+  onPickSession: (s: CliSession, where: Where) => void
   onNew: () => void
   onClose: () => void // mobile: hide the sidebar
   paneMenu: (chatId: string) => MenuRow[]
@@ -51,19 +56,41 @@ function Item({ c, open, cur, quota, switchAt, onClick, onMenu }: { c: ChatInfo;
   )
 }
 
-export function Sidebar({ state, openIds, focusChat, quota, switchAt, onPick, onNew, onClose, paneMenu }: Props) {
+function CliItem({ s, onClick, onMenu }: { s: CliSession; onClick: () => void; onMenu: (e: React.MouseEvent) => void }) {
+  return (
+    <button type="button" className="si" data-testid="cli-item" title={`Claude Code session ${s.sessionId}: opening it brings it into ccx chat (same session, --resume)`} onClick={onClick} onContextMenu={onMenu}>
+      <span className="dot new" />
+      <span className="sb">
+        <span className="r1"><span className="t">{s.title}</span><span className="w">{ago(s.updatedAt)}</span></span>
+        <span className="r2">
+          <span className="sidebar-profile-pill p-cli" data-testid="cli-tag">cli</span>
+          {s.branch && <span className="branch-tag" title={s.branch}>{I.branch}{s.branch}</span>}
+          {s.active && <span className="nosess" data-testid="cli-active" title="Written in the last 2 minutes: it may still be open in a terminal">• active in terminal</span>}
+        </span>
+      </span>
+    </button>
+  )
+}
+
+export function Sidebar({ state, openIds, focusChat, quota, switchAt, sessions, onPick, onPickSession, onNew, onClose, paneMenu }: Props) {
   const { menu } = useOverlay()
-  const [f, setF] = useState<Filter>(() => ({ ...read(FILTER_KEY, F0), q: "" }))
+  const [f, setF] = useState<Filter>(() => ({ ...F0, ...read(FILTER_KEY, F0), q: "" }))
   const set = (p: Partial<Filter>) => setF((o) => { const n = { ...o, ...p }; write(FILTER_KEY, { ...n, q: "" }); return n })
   const q = f.q.trim().toLowerCase()
-  const list = state.chats
-    .filter((c) => (!q || c.title.toLowerCase().includes(q) || c.folder.toLowerCase().includes(q))
+  const textOk = (title: string, folder: string) => !q || title.toLowerCase().includes(q) || folder.toLowerCase().includes(q)
+  const chatRows: Row[] = f.src === "cli" ? [] : state.chats
+    .filter((c) => textOk(c.title, c.folder)
       && (f.prof === "all" || c.profile === f.prof) && (f.folder === "all" || c.folder === f.folder)
       && (f.st === "all" || stGroup(statusOfChat(c.id)) === f.st))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  const groups = new Map<string, ChatInfo[]>()
-  for (const c of list) groups.set(c.folder, [...(groups.get(c.folder) ?? []), c])
-  const folders = [...new Set(state.chats.map((c) => c.folder))].sort()
+    .map((c) => ({ kind: "chat", c, at: c.updatedAt }))
+  // Outside sessions have no profile and no status: those filters hide them.
+  const cliRows: Row[] = f.src === "ccx" || f.prof !== "all" || f.st !== "all" ? [] : sessions
+    .filter((s) => textOk(s.title, s.folder) && (f.folder === "all" || s.folder === f.folder))
+    .map((s) => ({ kind: "cli", s, at: s.updatedAt }))
+  const list = [...chatRows, ...cliRows].sort((a, b) => b.at.localeCompare(a.at))
+  const groups = new Map<string, Row[]>()
+  for (const r of list) { const k = r.kind === "chat" ? r.c.folder : r.s.folder; groups.set(k, [...(groups.get(k) ?? []), r]) }
+  const folders = [...new Set([...state.chats.map((c) => c.folder), ...sessions.map((s) => s.folder)])].sort()
   const searchRef = useRef<HTMLInputElement>(null)
   // ⌘K focuses the search box.
   useEffect(() => {
@@ -72,7 +99,7 @@ export function Sidebar({ state, openIds, focusChat, quota, switchAt, onPick, on
     return () => window.removeEventListener("keydown", k)
   }, [])
   // A chip opens a menu: "all" row, then one checked row per value.
-  const chipMenu = (e: React.MouseEvent, key: "prof" | "folder" | "st", all: string, rows: [string, string][]) => {
+  const chipMenu = (e: React.MouseEvent, key: "prof" | "folder" | "st" | "src", all: string, rows: [string, string][]) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     menu([
       { label: all, checked: f[key] === "all", testid: `${key}-opt-all`, onSelect: () => set({ [key]: "all" }) },
@@ -80,11 +107,16 @@ export function Sidebar({ state, openIds, focusChat, quota, switchAt, onPick, on
       ...rows.map(([v, l]): MenuRow => ({ label: l, checked: f[key] === v, testid: `${key}-opt`, onSelect: () => set({ [key]: v }) })),
     ], r.left, r.bottom + 4)
   }
-  const filtered = !!q || f.prof !== "all" || f.folder !== "all" || f.st !== "all"
+  const filtered = !!q || f.prof !== "all" || f.folder !== "all" || f.st !== "all" || f.src !== "all"
   const arch = (c: ChatInfo): MenuRow[] => [
     { label: "Open in focused pane", icon: I.chat, testid: "open-here", onSelect: () => onPick(c, "here") },
     { label: "Open in split right", icon: I.splitR, testid: "open-right", onSelect: () => onPick(c, "h") },
     { label: "Open in split down", icon: I.splitD, testid: "open-down", onSelect: () => onPick(c, "v") },
+  ]
+  const cliMenu = (s: CliSession): MenuRow[] => [
+    { label: "Open in focused pane", icon: I.chat, testid: "open-here", onSelect: () => onPickSession(s, "here") },
+    { label: "Open in split right", icon: I.splitR, testid: "open-right", onSelect: () => onPickSession(s, "h") },
+    { label: "Open in split down", icon: I.splitD, testid: "open-down", onSelect: () => onPickSession(s, "v") },
   ]
 
   return (
@@ -96,7 +128,7 @@ export function Sidebar({ state, openIds, focusChat, quota, switchAt, onPick, on
       </div>
       <label className="search">{I.search}<input ref={searchRef} data-testid="search" value={f.q} placeholder="Search chats..." autoComplete="off" onChange={(e) => set({ q: e.target.value })} /><span className="kbd">⌘K</span></label>
       <div className="filter-chips">
-        <button type="button" className={`filter-chip${f.prof !== "all" || f.folder !== "all" || f.st !== "all" ? "" : " selected"}`} data-testid="filter-clear-chip" onClick={() => set({ ...F0, q: f.q })}>All</button>
+        <button type="button" className={`filter-chip${f.prof !== "all" || f.folder !== "all" || f.st !== "all" || f.src !== "all" ? "" : " selected"}`} data-testid="filter-clear-chip" onClick={() => set({ ...F0, q: f.q })}>All</button>
         <button type="button" data-pop-trigger className={`filter-chip${f.prof !== "all" ? " selected" : ""}`} data-testid="filter-profile" aria-haspopup="menu"
           onClick={(e) => chipMenu(e, "prof", "All profiles", state.profiles.map((p) => [p.name, `${p.name}${quota[p.name] !== undefined ? ` · ${Math.round(quota[p.name]!)}%` : ""}`]))}>
           <span>{f.prof === "all" ? "Profile" : f.prof}</span>{I.chevD}</button>
@@ -106,14 +138,21 @@ export function Sidebar({ state, openIds, focusChat, quota, switchAt, onPick, on
         <button type="button" data-pop-trigger className={`filter-chip${f.st !== "all" ? " selected" : ""}`} data-testid="filter-status" aria-haspopup="menu"
           onClick={(e) => chipMenu(e, "st", "All statuses", Object.entries(ST_LABEL))}>
           <span>{f.st === "all" ? "Status" : ST_LABEL[f.st]}</span>{I.chevD}</button>
+        <button type="button" data-pop-trigger className={`filter-chip${f.src !== "all" ? " selected" : ""}`} data-testid="filter-source" aria-haspopup="menu"
+          title="ccx chats, Claude Code sessions started elsewhere (terminal, IDE), or both"
+          onClick={(e) => chipMenu(e, "src", "All sources", Object.entries(SRC_LABEL))}>
+          <span>{f.src === "all" ? "Source" : SRC_LABEL[f.src]}</span>{I.chevD}</button>
       </div>
       <div className="slist">
-        {!list.length && <div className="sempty">{state.chats.length ? "No chats match the filters." : "No chats yet."}
+        {!list.length && <div className="sempty">{state.chats.length || sessions.length ? "No chats match the filters." : "No chats yet."}
           {filtered && <button type="button" className="btn sm" data-testid="filter-clear" onClick={() => set(F0)}>Clear filters</button>}</div>}
         {[...groups].map(([folder, g]) => (
           <div key={folder}>
             <div className="grp folder-header" title={folder}><span className="folder-name">{I.folder}{base(folder)}</span><span className="n">{g.length}</span></div>
-            {g.map((c) => {
+            {g.map((r) => {
+              if (r.kind === "cli") return <CliItem key={r.s.sessionId} s={r.s} onClick={() => onPickSession(r.s, "here")}
+                onMenu={(e) => { e.preventDefault(); menu(cliMenu(r.s), e.clientX, e.clientY) }} />
+              const c = r.c
               const open = openIds.has(c.id)
               return <Item key={c.id} c={c} open={open} cur={c.id === focusChat} quota={quota} switchAt={switchAt} onClick={() => onPick(c, "here")}
                 onMenu={(e) => { e.preventDefault(); menu(open ? paneMenu(c.id) : arch(c), e.clientX, e.clientY) }} />

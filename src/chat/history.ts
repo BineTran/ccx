@@ -7,7 +7,27 @@ import type { ChatEvent } from './normalize.ts';
 // Rebuilds a closed chat from Claude Code's transcript (~/.claude/projects/<slug>/<session>.jsonl,
 // shared by every profile). Only conversation lines count; meta, sidechains and bookkeeping are skipped.
 export function transcriptPath(folder: string, sessionId: string): string {
-  return path.join(paths().claude, 'projects', projectSlug(folder), `${sessionId}.jsonl`);
+  const root = path.join(paths().claude, 'projects');
+  const p = path.join(root, projectSlug(folder), `${sessionId}.jsonl`);
+  if (fs.existsSync(p)) return p;
+  // Claude stores some folders (long paths) under another slug: find the session file anywhere.
+  try {
+    for (const d of fs.readdirSync(root)) {
+      const q = path.join(root, d, `${sessionId}.jsonl`);
+      if (fs.existsSync(q)) return q;
+    }
+  } catch { /* no projects dir */ }
+  return p;
+}
+
+// A long session keeps only its last events, so the page stays fast; a notice says what was left out.
+export const HISTORY_MAX = 2000;
+export function capHistory(evs: ChatEvent[], max = HISTORY_MAX): ChatEvent[] {
+  if (evs.length <= max) return evs;
+  let from = evs.length - max;
+  while (from < evs.length && evs[from].type !== 'user') from++; // start at a prompt, not mid-turn
+  if (from === evs.length) from = evs.length - max;
+  return [{ type: 'notice', text: `${from} earlier events of this long session are not shown` }, ...evs.slice(from)];
 }
 
 export function historyEvents(lines: string[]): ChatEvent[] {
@@ -48,7 +68,7 @@ export function historyEvents(lines: string[]): ChatEvent[] {
 
 export function readHistory(folder: string, sessionId: string): ChatEvent[] {
   try {
-    return historyEvents(fs.readFileSync(transcriptPath(folder, sessionId), 'utf8').split('\n'));
+    return capHistory(historyEvents(fs.readFileSync(transcriptPath(folder, sessionId), 'utf8').split('\n')));
   } catch {
     return [];
   }

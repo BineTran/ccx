@@ -11,7 +11,7 @@ import { Sidebar, type Where } from "@/chat/Sidebar"
 import { Split } from "@/chat/Split"
 import { PoolBar, PoolDrawer } from "@/chat/Pool"
 import { storeOf } from "@/chat/store"
-import type { AppState, ChatInfo, UsageInfo } from "@/chat/types"
+import type { AppState, ChatInfo, CliSession, UsageInfo } from "@/chat/types"
 
 const LAYOUT_KEY = "ccx-layout"
 const THEME_KEY = "ccx-theme" // "light" | "dark" | null (follow the system)
@@ -32,7 +32,7 @@ function useAnyBusy(ids: string[]) {
 }
 
 function AppInner() {
-  const { menu: openMenu } = useOverlay()
+  const { menu: openMenu, toast } = useOverlay()
   const [renaming, setRenaming] = useState<string | null>(null)
   const [state, setState] = useState<AppState | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -56,6 +56,10 @@ function AppInner() {
   const toggleTheme = () => { const next = dark ? "light" : "dark"; const v = next === (systemDark ? "dark" : "light") ? null : next; setThemeRaw(v); write(THEME_KEY, v) }
 
   const [usage, setUsage] = useState<UsageInfo | null>(null)
+  const [sessions, setSessions] = useState<CliSession[]>([])
+  const loadSessions = useCallback(() => { api<{ sessions: CliSession[] }>("/api/sessions").then((r) => setSessions(r.sessions), () => {}) }, [])
+  // Outside sessions change while ccx runs (terminal, IDE): refresh when the window comes back.
+  useEffect(() => { loadSessions(); window.addEventListener("focus", loadSessions); return () => window.removeEventListener("focus", loadSessions) }, [loadSessions])
   const load = useCallback(() => {
     api<UsageInfo>("/api/usage").then(setUsage, () => {})
     return api<AppState>("/api/state").then(setState, (e) => setError(String(e.message ?? e)))
@@ -92,6 +96,15 @@ function AppInner() {
       setTree(setChat(tree, target.id, c.id))
     }
     if (window.innerWidth <= 700) setSide(false)
+  }
+  // An outside session becomes a ccx chat first, then opens like any chat.
+  const pickSession = async (s: CliSession, where: Where = "here") => {
+    try {
+      const chat = await post<ChatInfo>("/api/chats/import", { sessionId: s.sessionId })
+      setSessions((l) => l.filter((x) => x.sessionId !== s.sessionId))
+      const st = await api<AppState>("/api/state"); setState(st)
+      pick(st.chats.find((c) => c.id === chat.id) ?? { ...chat, live: false, busy: false }, where)
+    } catch (e: any) { toast(String(e?.message ?? e)) }
   }
   // "New chat": reuse an empty pane, else split the focused one, else clear the focused one.
   const newChat = () => {
@@ -177,7 +190,7 @@ function AppInner() {
           </div>
         </header>
         <div className="workspace">
-          <aside className="sidebar" aria-label="Chats"><Sidebar state={state} openIds={openIds} focusChat={focused.chatId ?? undefined} quota={quota} switchAt={switchAt} onPick={pick} onNew={newChat}
+          <aside className="sidebar" aria-label="Chats"><Sidebar state={state} openIds={openIds} focusChat={focused.chatId ?? undefined} quota={quota} switchAt={switchAt} sessions={sessions} onPickSession={pickSession} onPick={pick} onNew={newChat}
             onClose={() => setSide(false)} paneMenu={(cid) => { const l = panes.find((x) => x.chatId === cid)!; return paneMenu(l.id, byId.get(cid)) }} /></aside>
           <main className="panes-stage">{render(tree)}</main>
           {poolOpen && <PoolDrawer info={usage} state={state} onClose={() => setPool(false)} onSaved={load} />}

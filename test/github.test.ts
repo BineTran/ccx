@@ -40,7 +40,10 @@ echo "GH_TOKEN=$GH_TOKEN ARGS=$*"\n`);
   repo = gitRepo(path.join(home, 'src', 'acme-repo'), 'git@github.com-work:Acme/app.git');
 });
 
-const env = (extra: Record<string, string> = {}) => ({ ...process.env, HOME: home, PATH: `${path.join(home, '.ccx', 'bin')}:${fakeBin}:${process.env.PATH}`, ...extra });
+// Drop the machine's own ccx shims from PATH: with HOME moved, the test shim would pick the real
+// ~/.ccx/bin/git as "real git", which picks itself again → endless fork chain.
+const hostPath = (process.env.PATH ?? '').split(':').filter((d) => !/\/\.ccx\/bin\/?$/.test(d)).join(':');
+const env = (extra: Record<string, string> = {}) => ({ ...process.env, HOME: home, PATH: `${path.join(home, '.ccx', 'bin')}:${fakeBin}:${hostPath}`, ...extra });
 
 test('nothing configured: no account, no files created', () => {
   assert.equal(resolveGh(repo, env()), undefined);

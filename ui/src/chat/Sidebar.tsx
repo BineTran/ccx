@@ -13,6 +13,7 @@ import type { AppState, ChatInfo, CliSession } from "./types"
 // Claude Code sessions started outside ccx (terminal, IDE) are listed too, marked "cli"; opening one imports it.
 const base = (p: string) => p.split("/").filter(Boolean).at(-1) ?? p
 const FILTER_KEY = "ccx-side-filter"
+const COLLAPSE_KEY = "ccx-side-collapsed" // folders whose chats are hidden
 type Filter = { q: string; prof: string; folder: string; st: string; src: string }
 const F0: Filter = { q: "", prof: "all", folder: "all", st: "all", src: "all" }
 const SRC_LABEL: Record<string, string> = { ccx: "ccx chats", cli: "Claude Code sessions" }
@@ -98,6 +99,14 @@ export function Sidebar({ state, openIds, focusChat, quota, switchAt, sessions, 
   for (const r of list) { const k = r.kind === "chat" ? r.c.folder : r.s.folder; groups.set(k, [...(groups.get(k) ?? []), r]) }
   const folders = [...new Set([...state.chats.map((c) => c.folder), ...sessions.map((s) => s.folder)])].sort()
   const searchRef = useRef<HTMLInputElement>(null)
+  // Folder groups collapse on header click (kept in localStorage); a search shows every match anyway.
+  const [collapsed, setCollapsed] = useState(() => new Set(read<string[]>(COLLAPSE_KEY, [])))
+  const toggleFolder = (folder: string) => setCollapsed((o) => {
+    const n = new Set(o)
+    if (!n.delete(folder)) n.add(folder)
+    write(COLLAPSE_KEY, [...n])
+    return n
+  })
   // ⌘K focuses the search box.
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); searchRef.current?.focus() } }
@@ -152,10 +161,15 @@ export function Sidebar({ state, openIds, focusChat, quota, switchAt, sessions, 
       <div className="slist">
         {!list.length && <div className="sempty">{state.chats.length || sessions.length ? "No chats match the filters." : "No chats yet."}
           {filtered && <button type="button" className="btn sm" data-testid="filter-clear" onClick={() => set(F0)}>Clear filters</button>}</div>}
-        {[...groups].map(([folder, g]) => (
+        {[...groups].map(([folder, g]) => {
+          const shut = collapsed.has(folder) && !q
+          return (
           <div key={folder}>
-            <div className="grp folder-header" title={folder}><span className="folder-name">{I.folder}{base(folder)}</span><span className="n">{g.length}</span></div>
-            {g.map((r) => {
+            <button type="button" className={`grp folder-header${shut ? " shut" : ""}`} data-testid="folder-header" aria-expanded={!shut}
+              title={`${folder}\n${shut ? "Click to show its chats" : "Click to hide its chats"}`} onClick={() => toggleFolder(folder)}>
+              <span className="fold-chev" aria-hidden="true">{I.chevD}</span>
+              <span className="folder-name">{I.folder}{base(folder)}</span><span className="n">{g.length}</span></button>
+            {!shut && g.map((r) => {
               if (r.kind === "cli") return <CliItem key={r.s.sessionId} s={r.s} autoTo={autoTo} quota={quota} switchAt={switchAt} onClick={() => onPickSession(r.s, "here")}
                 onMenu={(e) => { e.preventDefault(); menu(cliMenu(r.s), e.clientX, e.clientY) }} />
               const c = r.c
@@ -164,7 +178,8 @@ export function Sidebar({ state, openIds, focusChat, quota, switchAt, sessions, 
                 onMenu={(e) => { e.preventDefault(); menu(open ? paneMenu(c.id) : arch(c), e.clientX, e.clientY) }} />
             })}
           </div>
-        ))}
+          )
+        })}
       </div>
     </div>
   )

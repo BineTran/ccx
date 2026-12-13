@@ -11,7 +11,7 @@ import { nextAccount } from './switch.ts';
 import { autoPick, collect } from '../usage.ts';
 import type { Usage } from '../usage.ts';
 import type { ChatEvent } from './normalize.ts';
-import { readChats, readSettings, recentFolders, writeChats, writeSettings } from './store.ts';
+import { gitBranch, readChats, readSettings, recentFolders, writeChats, writeSettings } from './store.ts';
 import type { ChatMeta } from './store.ts';
 import { json } from './server.ts';
 import type { Api } from './server.ts';
@@ -241,7 +241,10 @@ export class Chats {
 
   state() {
     const profiles = listProfiles().map((p) => ({ name: p.name, email: readAccount(p).email ?? null, isMain: p.isMain }));
-    const chats = this.metas.map((m) => ({ ...m, live: !!this.live.get(m.id)?.proc, busy: !!this.live.get(m.id)?.busy }));
+    // branch: current git branch of the chat's folder, read once per folder (added field).
+    const branches = new Map<string, string | undefined>();
+    const branchOf = (f: string) => { if (!branches.has(f)) branches.set(f, gitBranch(f)); return branches.get(f); };
+    const chats = this.metas.map((m) => ({ ...m, live: !!this.live.get(m.id)?.proc, busy: !!this.live.get(m.id)?.busy, branch: branchOf(m.folder) }));
     // cwd: where `ccx chat` was started, the default folder for a new chat (added field).
     return { profiles, defaultProfile: getDefault(), chats, recentFolders: recentFolders(this.metas), cwd: process.cwd() };
   }

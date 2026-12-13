@@ -2,7 +2,7 @@ export type { ChatEvent } from "../../../src/chat/normalize.ts"
 
 export interface ProfileInfo { name: string; email: string | null; isMain: boolean }
 export interface ChatInfo extends ChatMetaLite { live: boolean; busy: boolean }
-interface ChatMetaLite { id: string; title: string; folder: string; profile: string; pinned: boolean; model?: string; sessionId?: string; updatedAt: string }
+interface ChatMetaLite { id: string; title: string; folder: string; profile: string; pinned: boolean; model?: string; sessionId?: string; updatedAt: string; branch?: string }
 export interface UsageRow { name: string; state: string; fiveHour?: number; sevenDay?: number; resetsAt: string | null }
 export interface UsageInfo { switchAt: number; switchAtFixed?: boolean; usage: UsageRow[] }
 export interface AppState { profiles: ProfileInfo[]; defaultProfile: string; chats: ChatInfo[]; recentFolders: string[]; cwd?: string }

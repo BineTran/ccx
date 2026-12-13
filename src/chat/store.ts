@@ -51,3 +51,30 @@ export function readSettings(): ChatSettings {
 export function writeSettings(s: ChatSettings): void {
   writeFileAtomic(settingsFile(), JSON.stringify(s, null, 2) + '\n');
 }
+
+// Current git branch of a folder, read from .git files (no `git` process). Walks up to the repo root;
+// follows a worktree's `gitdir:` file; detached HEAD gives the short sha; no repo gives undefined.
+export function gitBranch(folder: string): string | undefined {
+  for (let dir = path.resolve(folder); ; dir = path.dirname(dir)) {
+    const dotGit = path.join(dir, '.git');
+    let st: fs.Stats | undefined;
+    try { st = fs.statSync(dotGit); } catch { /* keep walking */ }
+    if (st) {
+      try {
+        let gitDir = dotGit;
+        if (st.isFile()) {
+          const m = fs.readFileSync(dotGit, 'utf8').match(/^gitdir:\s*(.+)$/m);
+          if (!m) return undefined;
+          gitDir = path.resolve(dir, m[1].trim());
+        }
+        const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
+        const ref = head.match(/^ref:\s*refs\/heads\/(.+)$/);
+        if (ref) return ref[1];
+        return /^[0-9a-f]{7,}$/i.test(head) ? head.slice(0, 7) : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+    if (path.dirname(dir) === dir) return undefined;
+  }
+}

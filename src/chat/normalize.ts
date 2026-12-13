@@ -2,17 +2,18 @@
 // Pure: one raw event in, zero or more UI events out. Unknown events are dropped.
 
 export type ChatEvent =
-  | { type: 'init'; sessionId: string; model?: string; cwd?: string }
+  | { type: 'init'; sessionId: string; model?: string; cwd?: string; profile?: string } // profile: added by ccx
   | { type: 'user'; text: string }
   | { type: 'text'; text: string }
   | { type: 'thinking'; text: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown }
   | { type: 'tool_result'; id: string; content: string; isError: boolean }
-  | { type: 'permission'; requestId: string; tool: string; input: unknown; description?: string }
-  | { type: 'permission_answered'; requestId: string; allow: boolean }
+  | { type: 'permission'; requestId: string; tool: string; input: unknown; description?: string; rule?: string } // rule: ccx, what "always allow" would save
+  | { type: 'permission_answered'; requestId: string; allow: boolean; rule?: string; auto?: boolean } // rule saved / auto-allowed by it
   | { type: 'result'; ok: boolean; interrupted: boolean; error?: string; costUsd?: number; durationMs?: number }
   | { type: 'quota'; fiveHour?: number; sevenDay?: number; resetsAt?: number }
-  | { type: 'switch'; from: string; to: string; pct: number } // ccx: chat continues on another account
+  | { type: 'switch'; from: string; to: string; pct?: number; reason?: 'threshold' | 'pin' } // ccx: chat continues on another account
+  | { type: 'model'; model: string } // ccx: next turn runs on this model, same session
   | { type: 'quota_warn'; profile: string; pct: number; noTarget?: boolean } // ccx: at threshold, not moved
   | { type: 'notice'; text: string }
   | { type: 'status'; busy: boolean }

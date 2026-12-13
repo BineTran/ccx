@@ -156,3 +156,106 @@ test('switch threshold: saved setting, validated, env value wins', async () => {
   assert.equal(fixed.switchAt, 50);
   assert.throws(() => fixed.setSwitchAt(60), /CCX_CHAT_SWITCH_AT/);
 });
+
+test('model: change when idle (next spawn has --model, same session), 409 when busy, bad value 400', async () => {
+  const chats = new Chats();
+  const s = sink();
+  chats.subscribe(s.res);
+  const m = await chats.create({ folder: home, profile: 'main', model: 'haiku' });
+  await assert.rejects(() => chats.create({ folder: home, profile: 'main', model: 'gpt' }), /model phải là/);
+  chats.send(m.id, 'one');
+  await waitFor(() => s.evs(m.id).some((e) => e.type === 'result'));
+  assert.equal((s.evs(m.id).find((e) => e.type === 'init') as any).model, 'haiku');
+  assert.equal((s.evs(m.id).find((e) => e.type === 'init') as any).profile, 'main');
+
+  chats.send(m.id, 'hang');
+  await waitFor(() => text(s.evs(m.id)).endsWith('working'));
+  assert.throws(() => chats.setModel(m.id, 'sonnet'), (e: any) => e.status === 409);
+  chats.interrupt(m.id);
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'result').length === 2);
+
+  assert.throws(() => chats.setModel(m.id, 'gpt'), /model phải là/);
+  chats.setModel(m.id, 'sonnet');
+  assert.deepEqual(s.evs(m.id).at(-1), { type: 'model', model: 'sonnet' });
+  assert.equal(readChats().find((c) => c.id === m.id)?.model, 'sonnet');
+  chats.send(m.id, 'two');
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'init').length === 2);
+  const init = s.evs(m.id).filter((e) => e.type === 'init')[1] as any;
+  assert.deepEqual([init.model, init.sessionId], ['sonnet', 'sess-1']);
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'result').length === 3);
+  assert.equal(text(s.evs(m.id)).endsWith('echo: two'), true, 'old process exit did not break the new one');
+  chats.shutdown();
+});
+
+test('profile: pin to another account switches with reason pin; auto unpins; title trims to 80', async () => {
+  const { saveRegistry } = await import('../src/profiles.ts');
+  saveRegistry({ profiles: { b: { service: null, createdAt: '2026-01-01' } as any } });
+  const chats = new Chats({ usage: async () => [usage('main', 5), usage('b', 10)] });
+  const s = sink();
+  chats.subscribe(s.res);
+  const m = await chats.create({ folder: home });
+  assert.equal(m.pinned, false);
+  chats.setProfile(m.id, 'b');
+  assert.deepEqual(s.evs(m.id).at(-1), { type: 'switch', from: 'main', to: 'b', reason: 'pin' });
+  assert.deepEqual([readChats().find((c) => c.id === m.id)?.profile, readChats().find((c) => c.id === m.id)?.pinned], ['b', true]);
+  assert.throws(() => chats.setProfile(m.id, 'ghost'), /không có profile/);
+  chats.setProfile(m.id, 'auto');
+  assert.equal(readChats().find((c) => c.id === m.id)?.pinned, false);
+
+  assert.equal(chats.setTitle(m.id, '  a  b ' + 'x'.repeat(100)), ('a b ' + 'x'.repeat(100)).slice(0, 80));
+  assert.throws(() => chats.setTitle(m.id, '   '), /trống/);
+  chats.shutdown();
+});
+
+test('always allow: saves the rule, auto-answers the same command, still asks for others and chained commands', async () => {
+  const { ruleOf } = await import('../src/chat/chats.ts');
+  assert.equal(ruleOf('Bash', { command: 'git commit -m x' }), 'Bash: git commit');
+  assert.equal(ruleOf('Bash', { command: 'git commit -m x && rm -rf ~' }), undefined);
+  assert.equal(ruleOf('Edit', { file_path: 'a' }), 'Edit');
+
+  const chats = new Chats();
+  const s = sink();
+  chats.subscribe(s.res);
+  const m = await chats.create({ folder: home, profile: 'main' });
+  const perms = () => s.evs(m.id).filter((e) => e.type === 'permission') as any[];
+  const answered = () => s.evs(m.id).filter((e) => e.type === 'permission_answered') as any[];
+  const results = () => s.evs(m.id).filter((e) => e.type === 'result').length;
+
+  chats.send(m.id, 'perm git commit -m one');
+  await waitFor(() => perms().length === 1);
+  assert.equal(perms()[0].rule, 'Bash: git commit');
+  assert.equal(chats.answer(m.id, perms()[0].requestId, true, true), true);
+  assert.deepEqual(answered()[0], { type: 'permission_answered', requestId: perms()[0].requestId, allow: true, rule: 'Bash: git commit' });
+  assert.deepEqual(readChats().find((c) => c.id === m.id)?.allow, ['Bash: git commit']);
+  await waitFor(() => results() === 1);
+
+  chats.send(m.id, 'perm git commit -m two');
+  await waitFor(() => results() === 2);
+  assert.deepEqual(answered()[1], { type: 'permission_answered', requestId: perms()[1].requestId, allow: true, rule: 'Bash: git commit', auto: true });
+
+  chats.send(m.id, 'perm git push');
+  await waitFor(() => perms().length === 3);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(answered().length, 2, 'other command is asked');
+  chats.answer(m.id, perms()[2].requestId, false);
+  await waitFor(() => results() === 3);
+
+  chats.send(m.id, 'perm git commit -m x; rm y');
+  await waitFor(() => perms().length === 4);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(perms()[3].rule, undefined);
+  assert.equal(answered().length, 3, 'chained command is asked');
+  chats.shutdown();
+});
+
+test('think and tool keywords stream thinking and a Read tool', async () => {
+  const chats = new Chats();
+  const s = sink();
+  chats.subscribe(s.res);
+  const m = await chats.create({ folder: home, profile: 'main' });
+  chats.send(m.id, 'think tool');
+  await waitFor(() => s.evs(m.id).some((e) => e.type === 'result'));
+  const types = s.evs(m.id).map((e) => e.type);
+  assert.ok(types.indexOf('thinking') < types.indexOf('tool_use') && types.indexOf('tool_use') < types.indexOf('tool_result'));
+  chats.shutdown();
+});

@@ -10,6 +10,8 @@ export interface ChatMeta {
   profile: string;
   pinned: boolean;
   sessionId?: string;
+  model?: string; // opus | sonnet | haiku; none = CCX_CHAT_MODEL or claude's default
+  allow?: string[]; // "always allow" rules of this chat, see ruleOf() in chats.ts
   createdAt: string;
   updatedAt: string;
 }

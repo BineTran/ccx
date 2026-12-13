@@ -32,6 +32,20 @@ export interface ChatsOpts {
   usage?: () => Promise<Usage[]>; // tests inject this; default asks the usage endpoint (60s cache)
 }
 
+export const MODELS = ['opus', 'sonnet', 'haiku'];
+
+const busyErr = () => Object.assign(new Error('chat đang chạy, dừng lượt này trước'), { status: 409 });
+
+// "Always allow" rule for a permission request: Bash → its first two words ("git commit"), other
+// tools → the tool name. A Bash command that chains or redirects (; & | ` $( > <) gets no rule, so it
+// is always asked: "git commit && rm -rf ~" must not ride on "git commit".
+export function ruleOf(tool: string, input: unknown): string | undefined {
+  if (tool !== 'Bash') return tool;
+  const cmd = String((input as any)?.command ?? '').trim();
+  if (!cmd || /[;&|`<>\n]|\$\(/.test(cmd)) return undefined;
+  return 'Bash: ' + cmd.split(/\s+/).slice(0, 2).join(' ');
+}
+
 export function expandFolder(input: string): string {
   const s = input.trim();
   return path.resolve(s === '~' ? os.homedir() : s.startsWith('~/') ? path.join(os.homedir(), s.slice(2)) : s);
@@ -121,6 +135,14 @@ export class Chats {
       this.liveOf(chatId).fiveHour = pct;
       this.streamQuota.set(m.profile, { pct, at: Date.now() });
     }
+    if (ev.type === 'init' && m) return this.push(chatId, { ...ev, profile: m.profile });
+    if (ev.type === 'permission') {
+      const rule = ruleOf(ev.tool, ev.input);
+      this.push(chatId, rule ? { ...ev, rule } : ev);
+      if (rule && m?.allow?.includes(rule) && this.liveOf(chatId).proc?.answer(ev.requestId, true))
+        this.push(chatId, { type: 'permission_answered', requestId: ev.requestId, allow: true, rule, auto: true });
+      return;
+    }
     this.push(chatId, ev);
     if (ev.type === 'result') {
       this.setBusy(chatId, false);
@@ -137,8 +159,13 @@ export class Chats {
     if (l.proc && !l.proc.exited) return l.proc;
     const p = findProfile(m.profile);
     if (!p) throw new Error(`profile "${m.profile}" không còn tồn tại`);
-    l.proc = new ChatProc({ cwd: m.folder, env: claudeEnv(p), resume: m.sessionId, model: this.opts.model, onEvent: (e) => this.onEvent(m.id, e) });
-    return l.proc;
+    // A process stopped for a switch can exit after its successor started; its exit must not clear the successor.
+    const proc: ChatProc = new ChatProc({
+      cwd: m.folder, env: claudeEnv(p), resume: m.sessionId, model: m.model ?? this.opts.model,
+      onEvent: (e) => { if (e.type !== 'exit' || !l.proc || l.proc === proc) this.onEvent(m.id, e); },
+    });
+    l.proc = proc;
+    return proc;
   }
 
   // Quota check after each turn: an unpinned chat at the threshold continues on another account with
@@ -153,12 +180,10 @@ export class Chats {
     if (!to) return this.push(chatId, { type: 'quota_warn', profile: m.profile, pct, noTarget: true });
     if (l.busy) return; // user already sent the next message on the old account; check again after it
     const from = m.profile;
-    void l.proc?.close();
-    l.proc = undefined;
-    l.fiveHour = undefined;
+    this.stopProc(chatId);
     m.profile = to;
     this.save();
-    this.push(chatId, { type: 'switch', from, to, pct });
+    this.push(chatId, { type: 'switch', from, to, pct, reason: 'threshold' });
   }
 
   // Pinned chat → automatic account choice from now on.
@@ -167,6 +192,51 @@ export class Chats {
     m.pinned = false;
     this.save();
     void this.afterTurn(id).catch(() => {});
+  }
+
+  // Next turn runs on another model; the process restarts with --resume, so the session stays.
+  setModel(id: string, model: unknown): void {
+    const m = this.meta(id);
+    if (!MODELS.includes(String(model))) throw new Error(`model phải là ${MODELS.join(' | ')}`);
+    if (this.liveOf(id).busy) throw busyErr();
+    if (m.model === model) return;
+    this.stopProc(id);
+    m.model = String(model);
+    this.save();
+    this.push(id, { type: 'model', model: m.model });
+  }
+
+  // "auto" = unpin; a profile name pins the chat to it (moving there now, same session).
+  setProfile(id: string, profile: unknown): void {
+    const m = this.meta(id);
+    const name = String(profile ?? '');
+    if (name === 'auto') return this.unpin(id);
+    if (!findProfile(name)) throw new Error(`không có profile "${name}"`);
+    if (this.liveOf(id).busy) throw busyErr();
+    const from = m.profile;
+    m.pinned = true;
+    if (from !== name) {
+      this.stopProc(id);
+      m.profile = name;
+    }
+    this.save();
+    if (from !== name) this.push(id, { type: 'switch', from, to: name, reason: 'pin' });
+  }
+
+  setTitle(id: string, title: unknown): string {
+    const m = this.meta(id);
+    const t = String(title ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (!t) throw new Error('tên chat trống');
+    m.title = t;
+    this.save();
+    return t;
+  }
+
+  private stopProc(id: string): void {
+    const l = this.liveOf(id);
+    void l.proc?.close();
+    l.proc = undefined;
+    l.fiveHour = undefined;
   }
 
   state() {
@@ -180,10 +250,11 @@ export class Chats {
     const folder = expandFolder(String(body?.folder ?? ''));
     if (!body?.folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw new Error(`thư mục không tồn tại: ${folder}`);
     const auto = !body?.profile || body.profile === 'auto';
+    if (body?.model !== undefined && !MODELS.includes(String(body.model))) throw new Error(`model phải là ${MODELS.join(' | ')}`);
     const profile = auto ? (autoPick(await this.usage())?.name ?? getDefault()) : String(body.profile);
     if (!findProfile(profile)) throw new Error(`không có profile "${profile}"`);
     const now = new Date().toISOString();
-    const m: ChatMeta = { id: randomUUID(), title: '', folder, profile, pinned: !auto, createdAt: now, updatedAt: now };
+    const m: ChatMeta = { id: randomUUID(), title: '', folder, profile, pinned: !auto, ...(body?.model ? { model: String(body.model) } : {}), createdAt: now, updatedAt: now };
     this.metas.push(m);
     this.save();
     return m;
@@ -206,11 +277,19 @@ export class Chats {
     this.live.get(id)?.proc?.interrupt();
   }
 
-  answer(id: string, requestId: string, allow: boolean): boolean {
-    this.meta(id);
+  answer(id: string, requestId: string, allow: boolean, always = false): boolean {
+    const m = this.meta(id);
     const ok = !!this.live.get(id)?.proc?.answer(requestId, allow);
-    if (ok) this.push(id, { type: 'permission_answered', requestId, allow });
-    return ok;
+    if (!ok) return false;
+    // "Always allow" saves the rule the permission event carried; later matching requests are answered by onEvent.
+    const req = this.liveOf(id).events.find((e) => e.type === 'permission' && e.requestId === requestId);
+    const rule = allow && always && req?.type === 'permission' ? req.rule : undefined;
+    if (rule && !m.allow?.includes(rule)) {
+      m.allow = [...(m.allow ?? []), rule];
+      this.save();
+    }
+    this.push(id, rule ? { type: 'permission_answered', requestId, allow, rule } : { type: 'permission_answered', requestId, allow });
+    return true;
   }
 
   // A pane shows this chat: a chat from an earlier run starts from its transcript.
@@ -247,7 +326,7 @@ export class Chats {
   }
 
   api: Api = async (req, res) => {
-    const m = req.path.match(/^\/api\/chats\/([\w-]+)(?:\/(messages|interrupt|permission|open|unpin))?$/);
+    const m = req.path.match(/^\/api\/chats\/([\w-]+)(?:\/(messages|interrupt|permission|open|unpin|model|profile|title))?$/);
     if (req.method === 'GET' && req.path === '/api/state') return json(res, 200, this.state());
     if (req.method === 'GET' && req.path === '/api/usage') {
       const list = await this.usage();
@@ -267,10 +346,13 @@ export class Chats {
     try {
       if (req.method === 'POST' && action === 'messages') return (this.send(id, String(req.body?.text ?? '')), json(res, 202, { ok: true }));
       if (req.method === 'POST' && action === 'unpin') return (this.unpin(id), json(res, 200, { ok: true }));
+      if (req.method === 'POST' && action === 'model') return (this.setModel(id, req.body?.model), json(res, 200, { ok: true }));
+      if (req.method === 'POST' && action === 'profile') return (this.setProfile(id, req.body?.profile), json(res, 200, { ok: true }));
+      if (req.method === 'POST' && action === 'title') return json(res, 200, { title: this.setTitle(id, req.body?.title) });
       if (req.method === 'POST' && action === 'open') return (this.open(id), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'interrupt') return (this.interrupt(id), json(res, 202, { ok: true }));
       if (req.method === 'POST' && action === 'permission') {
-        const ok = this.answer(id, String(req.body?.requestId), req.body?.allow === true);
+        const ok = this.answer(id, String(req.body?.requestId), req.body?.allow === true, req.body?.always === true);
         return json(res, ok ? 200 : 409, { ok });
       }
       if (req.method === 'DELETE' && !action) return (this.close(id), json(res, 200, { ok: true }));

@@ -47,3 +47,10 @@ test('unknown and garbage events are dropped', () => {
   assert.deepEqual(normalize(null), []);
   assert.deepEqual(normalize({ type: 'whatever' }), []);
 });
+
+test('local slash command (/context): the one <synthetic> assistant message becomes text; real assistant text is not repeated', () => {
+  const evs = load('6-slash-local');
+  assert.match(text(evs), /^## Context Usage/);
+  assert.deepEqual(of(evs, 'result').map((r) => r.ok), [true]);
+  assert.deepEqual(normalize({ type: 'assistant', message: { model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'streamed already' }] } }), []);
+});

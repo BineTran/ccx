@@ -44,8 +44,11 @@ export function normalize(e: any): ChatEvent[] {
     }
     case 'assistant': {
       // Text already streamed as deltas; take tool calls from the complete message (full input).
+      // A local slash command (/context, /cost…) answers with one "<synthetic>" message and no deltas: take its text.
       if (e.parent_tool_use_id) return [];
       const blocks = Array.isArray(e.message?.content) ? e.message.content : [];
+      if (e.message?.model === '<synthetic>')
+        return blocks.filter((b: any) => b?.type === 'text' && b.text).map((b: any) => ({ type: 'text', text: b.text }));
       return blocks.filter((b: any) => b?.type === 'tool_use').map((b: any) => ({ type: 'tool_use', id: b.id, name: b.name, input: b.input }));
     }
     case 'user': {

@@ -30,6 +30,15 @@ export function capHistory(evs: ChatEvent[], max = HISTORY_MAX): ChatEvent[] {
   return [{ type: 'notice', text: `${from} earlier events of this long session are not shown` }, ...evs.slice(from)];
 }
 
+// "<command-name>/context</command-name>…<command-args>x</command-args>" → "/context x" (what the user typed).
+export function slashCommand(c: string): string | undefined {
+  if (!c.startsWith('<command-')) return undefined; // skills may put <command-message> first
+  const name = c.match(/<command-name>(\/[^<]+)<\/command-name>/)?.[1];
+  if (!name) return undefined;
+  const args = c.match(/<command-args>([\s\S]*?)<\/command-args>/)?.[1]?.trim();
+  return args ? `${name} ${args}` : name;
+}
+
 export function historyEvents(lines: string[]): ChatEvent[] {
   const out: ChatEvent[] = [];
   for (const line of lines) {
@@ -39,11 +48,20 @@ export function historyEvents(lines: string[]): ChatEvent[] {
     } catch {
       continue;
     }
-    if ((e.type !== 'user' && e.type !== 'assistant') || e.isMeta || e.isSidechain) continue;
+    if (e.isMeta || e.isSidechain) continue;
+    // A local slash command's output: system/local_command with <local-command-stdout>…</local-command-stdout>.
+    if (e.type === 'system' && e.subtype === 'local_command' && typeof e.content === 'string') {
+      const t = e.content.match(/<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/)?.[1]?.trim();
+      if (t) out.push({ type: 'text', text: t });
+      continue;
+    }
+    if (e.type !== 'user' && e.type !== 'assistant') continue;
     const c = e.message?.content;
     if (e.type === 'user') {
       if (typeof c === 'string') {
-        if (!c.startsWith('<')) out.push({ type: 'user', text: c }); // <command-…>/<local-command-…> are CLI noise
+        const cmd = slashCommand(c);
+        if (cmd) out.push({ type: 'user', text: cmd });
+        else if (!c.startsWith('<')) out.push({ type: 'user', text: c }); // other <…> lines are CLI noise
         continue;
       }
       for (const b of Array.isArray(c) ? c : []) {

@@ -289,3 +289,13 @@ test('think and tool keywords stream thinking and a Read tool', async () => {
   assert.ok(types.indexOf('thinking') < types.indexOf('tool_use') && types.indexOf('tool_use') < types.indexOf('tool_result'));
   chats.shutdown();
 });
+
+test('history: a local slash command shows as the typed command and its output', async () => {
+  const { historyEvents, slashCommand } = await import('../src/chat/history.ts');
+  const evs = historyEvents(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'chat', '6-slash-transcript.jsonl'), 'utf8').split('\n'));
+  assert.deepEqual(evs.map((e) => e.type), ['user', 'text']);
+  assert.equal((evs[0] as any).text, '/context');
+  assert.match((evs[1] as any).text, /^## Context Usage/);
+  assert.equal(slashCommand('<command-message>hrf-review</command-message>\n<command-name>/hrf-review</command-name>\n<command-args>--plan x</command-args>'), '/hrf-review --plan x');
+  assert.equal(slashCommand('<local-command-caveat>x</local-command-caveat>'), undefined);
+});

@@ -284,8 +284,11 @@ export class Chats {
   }
 
   // Claude Code sessions not yet in ccx chat (terminal, IDE, desktop runs).
+  // profile: the ccx profile whose account ran the session (from its session-owner line), when known.
   sessions() {
-    return scanSessions(new Set(this.metas.flatMap((m) => (m.sessionId ? [m.sessionId] : []))));
+    const byUuid = new Map(listProfiles().flatMap((p) => { const u = readAccount(p).uuid; return u ? [[u, p.name] as const] : []; }));
+    return scanSessions(new Set(this.metas.flatMap((m) => (m.sessionId ? [m.sessionId] : []))))
+      .map(({ owner, ...s }) => ({ ...s, ...(owner && byUuid.has(owner) ? { profile: byUuid.get(owner)! } : {}) }));
   }
 
   // Brings an outside session into ccx chat: Auto profile, its transcript as history, --resume on send.
@@ -296,7 +299,10 @@ export class Chats {
     if (have) return { chat: have, created: false };
     const s = this.sessions().find((x) => x.sessionId === sid);
     if (!s) throw new Error(`no Claude Code session "${sid}" (or its folder is gone)`);
-    const profile = autoPick(await this.usage())?.name ?? getDefault();
+    // Starts on the account that ran it, unless that one is at the switch threshold; still Auto afterwards.
+    const usage = await this.usage();
+    const own = s.profile ? usage.find((u) => u.name === s.profile) : undefined;
+    const profile = s.profile && (own?.fiveHour?.pct ?? 0) < this.switchAt ? s.profile : autoPick(usage)?.name ?? getDefault();
     const m: ChatMeta = { id: randomUUID(), title: s.title, folder: s.folder, profile, pinned: false, sessionId: sid, createdAt: s.updatedAt, updatedAt: s.updatedAt };
     this.metas.push(m);
     this.save();

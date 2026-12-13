@@ -11,10 +11,11 @@ export interface CliSession {
   title: string;
   updatedAt: string;
   branch?: string;
+  owner?: string; // accountUuid of the session-owner line: who ran it (mapped to a profile by chats.ts)
   active: boolean; // written in the last 2 minutes: probably still open somewhere
 }
 
-interface Info { cwd?: string; branch?: string; title?: string; prompt?: string }
+interface Info { cwd?: string; branch?: string; title?: string; prompt?: string; owner?: string }
 const HEAD = 64 * 1024;
 const TAIL = 256 * 1024;
 const ACTIVE_MS = 2 * 60 * 1000;
@@ -41,6 +42,7 @@ export function sessionInfo(file: string, size: number): Info {
   try {
     const info: Info = {};
     for (const e of lines(readSlice(fd, 0, Math.min(HEAD, size)))) {
+      if (!info.owner && e.type === 'session-owner' && typeof e.accountUuid === 'string') info.owner = e.accountUuid;
       if (!info.cwd && typeof e.cwd === 'string') info.cwd = e.cwd;
       if (!info.branch && typeof e.gitBranch === 'string' && e.gitBranch && e.gitBranch !== 'HEAD') info.branch = e.gitBranch;
       info.prompt ??= promptOf(e);
@@ -83,12 +85,12 @@ export function scanSessions(known: Set<string>, now = Date.now()): CliSession[]
         try { c = { mtimeMs: st.mtimeMs, size: st.size, info: sessionInfo(file, st.size) }; } catch { continue; }
         cache.set(file, c);
       }
-      const { cwd, prompt, title, branch } = c.info;
+      const { cwd, prompt, title, branch, owner } = c.info;
       if (!cwd || !prompt) continue;
       if (!folderOk.has(cwd)) folderOk.set(cwd, fs.existsSync(cwd) && fs.statSync(cwd).isDirectory());
       if (!folderOk.get(cwd)) continue;
       const t = (title || prompt).trim().replace(/\s+/g, ' ');
-      out.push({ sessionId, folder: cwd, title: t.slice(0, title ? 80 : 60) || 'Untitled', updatedAt: st.mtime.toISOString(), ...(branch ? { branch } : {}), active: now - st.mtimeMs < ACTIVE_MS });
+      out.push({ sessionId, folder: cwd, title: t.slice(0, title ? 80 : 60) || 'Untitled', updatedAt: st.mtime.toISOString(), ...(branch ? { branch } : {}), ...(owner ? { owner } : {}), active: now - st.mtimeMs < ACTIVE_MS });
     }
   }
   return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

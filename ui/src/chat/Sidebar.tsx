@@ -56,14 +56,16 @@ function Item({ c, open, cur, quota, switchAt, onClick, onMenu }: { c: ChatInfo;
   )
 }
 
-function CliItem({ s, onClick, onMenu }: { s: CliSession; onClick: () => void; onMenu: (e: React.MouseEvent) => void }) {
+function CliItem({ s, quota, switchAt, onClick, onMenu }: { s: CliSession; quota: Quota; switchAt: number; onClick: () => void; onMenu: (e: React.MouseEvent) => void }) {
+  const v = s.profile ? accountView(false, s.profile, quota, switchAt) : undefined
   return (
     <button type="button" className="si" data-testid="cli-item" title={`Claude Code session ${s.sessionId}: opening it brings it into ccx chat (same session, --resume)`} onClick={onClick} onContextMenu={onMenu}>
       <span className="dot new" />
       <span className="sb">
         <span className="r1"><span className="t">{s.title}</span><span className="w">{ago(s.updatedAt)}</span></span>
         <span className="r2">
-          <span className="sidebar-profile-pill p-cli" data-testid="cli-tag">cli</span>
+          {v && <span className={`sidebar-profile-pill p-${v.tone}`} data-testid="chat-profile" title={`Ran on ${v.name}${v.pct !== undefined ? ` · ${v.pct}% of 5h quota` : ""}`}>{v.mark} {v.name}</span>}
+          <span className="sidebar-profile-pill p-cli" data-testid="cli-tag" title="Started outside ccx chat (terminal, IDE, desktop)">cli</span>
           {s.branch && <span className="branch-tag" title={s.branch}>{I.branch}{s.branch}</span>}
           {s.active && <span className="nosess" data-testid="cli-active" title="Written in the last 2 minutes: it may still be open in a terminal">• active in terminal</span>}
         </span>
@@ -150,7 +152,7 @@ export function Sidebar({ state, openIds, focusChat, quota, switchAt, sessions, 
           <div key={folder}>
             <div className="grp folder-header" title={folder}><span className="folder-name">{I.folder}{base(folder)}</span><span className="n">{g.length}</span></div>
             {g.map((r) => {
-              if (r.kind === "cli") return <CliItem key={r.s.sessionId} s={r.s} onClick={() => onPickSession(r.s, "here")}
+              if (r.kind === "cli") return <CliItem key={r.s.sessionId} s={r.s} quota={quota} switchAt={switchAt} onClick={() => onPickSession(r.s, "here")}
                 onMenu={(e) => { e.preventDefault(); menu(cliMenu(r.s), e.clientX, e.clientY) }} />
               const c = r.c
               const open = openIds.has(c.id)

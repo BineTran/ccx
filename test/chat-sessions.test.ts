@@ -32,7 +32,7 @@ test('scan: titles, cwd/branch, skips known, gone folders, prompt-less files and
   const slug = projectSlug(work);
   transcript(slug, 's-ai', [{ type: 'mode' }, user('<command-name>/clear</command-name>', work), user('fix the login bug', work), { type: 'ai-title', aiTitle: 'Old title' }, { type: 'ai-title', aiTitle: 'Fix login' }], old);
   transcript(slug, 's-custom', [user('hello', work), { type: 'ai-title', aiTitle: 'AI' }, { type: 'custom-title', customTitle: 'Mine' }], old);
-  transcript(slug, 's-prompt', [user('just a prompt   with  spaces', work)]);
+  transcript(slug, 's-prompt', [{ type: 'session-owner', accountUuid: 'uuid-1', sessionId: 's-prompt' }, user('just a prompt   with  spaces', work)]);
   transcript(slug, 's-known', [user('known', work)], old);
   transcript(slug, 's-empty', [{ type: 'mode', cwd: work }], old);
   transcript('-gone', 's-gone', [user('hi', path.join(home, 'nope'))], old);
@@ -49,6 +49,8 @@ test('scan: titles, cwd/branch, skips known, gone folders, prompt-less files and
   assert.equal(by['s-ai'].branch, 'feat/x');
   assert.equal(by['s-ai'].active, false);
   assert.equal(by['s-prompt'].active, true, 'just written');
+  assert.equal(by['s-prompt'].owner, 'uuid-1');
+  assert.equal(by['s-ai'].owner, undefined, 'older transcripts have no owner line');
 
   const n = cacheSize();
   scanSessions(new Set(['s-known']));

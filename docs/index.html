@@ -1,0 +1,2245 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ccx (claude-tabs) — many Claude Code accounts on one Mac</title>
+  <meta name="description" content="ccx: one profile per Claude Code account, shared memory, usage of every account, per-tab switching. macOS, MIT, unofficial." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #07080b;
+      --bg-elevated: #0d1017;
+      --bg-panel: #111520;
+      --bg-card: rgba(17, 21, 32, 0.72);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f3f4f6;
+      --text-muted: #9ca3af;
+      --text-dim: #6b7280;
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --emerald: #10b981;
+      --emerald-soft: rgba(16, 185, 129, 0.14);
+      --cyan: #38bdf8;
+      --cyan-soft: rgba(56, 189, 248, 0.14);
+      --violet: #a78bfa;
+      --violet-soft: rgba(167, 139, 250, 0.14);
+      --rose: #fb7185;
+      --rose-soft: rgba(251, 113, 133, 0.14);
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-lg: 16px;
+      --radius-md: 10px;
+      --radius-sm: 6px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      min-height: 100vh;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(245, 158, 11, 0.14), transparent 65%),
+        radial-gradient(ellipse 60% 45% at 85% 20%, rgba(16, 185, 129, 0.08), transparent 60%),
+        radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 24px 24px;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    code, pre, .mono {
+      font-family: var(--font-mono);
+    }
+
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Navbar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: rgba(7, 8, 11, 0.76);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .navbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(16, 185, 129, 0.16));
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #fbbf24;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      box-shadow: 0 0 20px rgba(245, 158, 11, 0.16);
+    }
+
+    .version-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.28);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      border-color: rgba(251, 191, 36, 0.5);
+      color: #090a0d;
+      box-shadow: 0 6px 24px rgba(245, 158, 11, 0.25);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #fbbf24, #f97316);
+      border-color: #fde68a;
+      color: #090a0d;
+    }
+
+    .star-count {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fbbf24;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 68px 0 42px;
+      text-align: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      background: rgba(16, 185, 129, 0.08);
+      color: #6ee7b7;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      margin-bottom: 16px;
+    }
+
+    .name-anatomy {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 8px 16px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border-strong);
+      margin: 0 auto 22px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .anatomy-token {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .anatomy-code {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 13px;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .anatomy-code.cc {
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      color: #7dd3fc;
+    }
+
+    .anatomy-code.x {
+      background: rgba(245, 158, 11, 0.18);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fbbf24;
+      box-shadow: 0 0 16px rgba(245, 158, 11, 0.18);
+    }
+
+    .anatomy-plus {
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+    }
+
+    .anatomy-divider {
+      width: 1px;
+      height: 16px;
+      background: var(--border-strong);
+    }
+
+    .anatomy-meaning {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .anatomy-meaning b {
+      color: #fbbf24;
+      font-weight: 700;
+    }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .hero h1 {
+      font-size: clamp(2.4rem, 5.6vw, 4.4rem);
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1.06;
+      max-width: 880px;
+      margin: 0 auto 20px;
+    }
+
+    .gradient-text {
+      background: linear-gradient(120deg, #ffffff 15%, #fbbf24 55%, #34d399 95%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-sub {
+      max-width: 680px;
+      margin: 0 auto 30px;
+      font-size: 1.08rem;
+      color: var(--text-muted);
+    }
+
+    .hero-sub strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* Install box */
+    .install-wrap {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+      width: 100%;
+      max-width: 580px;
+    }
+
+    .install-tabs {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+
+    .install-tab {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 5px 12px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .install-tab.active {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text);
+    }
+
+    .install-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 12px 14px 12px 18px;
+      border-radius: 12px;
+      background: #0c0f16;
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+      gap: 12px;
+    }
+
+    .install-cmd {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      color: #e5e7eb;
+      overflow-x: auto;
+      white-space: nowrap;
+      text-align: left;
+    }
+
+    .install-cmd .prompt {
+      color: var(--amber);
+      margin-right: 8px;
+      user-select: none;
+    }
+
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 6px 11px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-muted);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.15s;
+    }
+
+    .copy-btn:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+
+    .hero-badges span {
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+    }
+
+    /* Interactive Demo Section */
+    .demo-section {
+      padding: 20px 0 72px;
+    }
+
+    .demo-header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .demo-caption {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .sim-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: var(--amber-soft);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fbbf24;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      gap: 4px;
+    }
+
+    .mode-btn {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .mode-btn.active {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fbbf24;
+      box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.35);
+    }
+
+    /* Terminal Frame */
+    .terminal-shell {
+      border-radius: var(--radius-lg);
+      background: #0a0d13;
+      border: 1px solid var(--border-strong);
+      box-shadow:
+        0 30px 90px rgba(0, 0, 0, 0.72),
+        0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+      overflow: hidden;
+    }
+
+    .terminal-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 16px;
+      background: #0f131c;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .window-controls {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .traffic-lights {
+      display: flex;
+      gap: 7px;
+    }
+
+    .tl {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+    }
+    .tl-red { background: #ef4444; }
+    .tl-yellow { background: #f59e0b; }
+    .tl-green { background: #10b981; }
+
+    .term-title {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tool-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .tool-chip:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text);
+    }
+
+    .tool-chip.active {
+      background: var(--emerald-soft);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+
+    .tool-chip.warn {
+      background: var(--rose-soft);
+      border-color: rgba(251, 113, 133, 0.4);
+      color: #fda4af;
+    }
+
+    .tool-chip.warn:hover {
+      background: rgba(251, 113, 133, 0.22);
+    }
+
+    /* TUI Workspace Layout */
+    .tui-workspace {
+      display: grid;
+      grid-template-columns: 1fr 290px;
+      min-height: 540px;
+    }
+
+    .tui-workspace.memory-hidden {
+      grid-template-columns: 1fr;
+    }
+
+    .panes-grid {
+      display: grid;
+      gap: 1px;
+      background: var(--border);
+      min-height: 540px;
+    }
+
+    .panes-grid.layout-1 {
+      grid-template-columns: 1fr;
+    }
+
+    .panes-grid.layout-2 {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .panes-grid.layout-3 {
+      grid-template-columns: 1fr 1fr 1fr;
+    }
+
+    .chat-pane {
+      display: flex;
+      flex-direction: column;
+      background: #090c12;
+      min-width: 0;
+      position: relative;
+      transition: box-shadow 0.15s;
+    }
+
+    .chat-pane.focused {
+      box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.45);
+    }
+
+    .pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      background: #0d111a;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
+    .pane-title-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .pane-index {
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text-muted);
+      font-size: 10.5px;
+    }
+
+    .chat-pane.focused .pane-index {
+      background: var(--amber-soft);
+      color: #fbbf24;
+    }
+
+    .pane-name {
+      color: var(--text);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .account-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.04);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+      color: var(--text);
+      transition: all 0.15s;
+      flex-shrink: 0;
+    }
+
+    .account-pill-btn:hover {
+      border-color: rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .acct-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .acct-dropdown {
+      position: absolute;
+      top: 40px;
+      right: 10px;
+      z-index: 30;
+      width: 240px;
+      background: #121723;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 6px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+      display: none;
+    }
+
+    .acct-dropdown.open {
+      display: block;
+    }
+
+    .acct-dropdown-title {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+      padding: 5px 8px;
+    }
+
+    .acct-option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 7px 8px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .acct-option:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .acct-option.current {
+      background: rgba(245, 158, 11, 0.12);
+      color: #fbbf24;
+    }
+
+    .pane-messages {
+      flex: 1;
+      padding: 14px;
+      overflow-y: auto;
+      max-height: 410px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      font-size: 12.5px;
+    }
+
+    .msg {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      animation: fadeIn 0.18s ease-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .msg-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-dim);
+    }
+
+    .msg-role-user { color: #93c5fd; font-weight: 600; }
+    .msg-role-ai { color: #fbbf24; font-weight: 600; }
+
+    .msg-body {
+      padding: 8px 11px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      color: #e5e7eb;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .msg.user .msg-body {
+      background: rgba(56, 189, 248, 0.07);
+      border-color: rgba(56, 189, 248, 0.18);
+    }
+
+    .msg-system {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: rgba(16, 185, 129, 0.09);
+      border: 1px dashed rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+    }
+
+    .msg-system.rate-limit {
+      background: rgba(251, 113, 133, 0.1);
+      border-color: rgba(251, 113, 133, 0.4);
+      color: #fda4af;
+    }
+
+    .mem-ref-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 5px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(167, 139, 250, 0.12);
+      border: 1px solid rgba(167, 139, 250, 0.3);
+      color: #c4b5fd;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+
+    .pane-input-area {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      background: #0c1018;
+    }
+
+    .pane-form {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #07090e;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 6px 10px;
+    }
+
+    .pane-form:focus-within {
+      border-color: rgba(245, 158, 11, 0.6);
+    }
+
+    .pane-prompt-char {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--amber);
+      font-weight: 700;
+    }
+
+    .pane-input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      outline: none;
+    }
+
+    .pane-send-btn {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 5px;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      background: var(--amber-soft);
+      color: #fbbf24;
+      cursor: pointer;
+    }
+
+    .pane-send-btn:hover {
+      background: rgba(245, 158, 11, 0.25);
+    }
+
+    /* Shared Memory Sidebar */
+    .memory-sidebar {
+      display: flex;
+      flex-direction: column;
+      background: #0b0e16;
+      border-left: 1px solid var(--border);
+    }
+
+    .tui-workspace.memory-hidden .memory-sidebar {
+      display: none;
+    }
+
+    .memory-header {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .memory-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #c4b5fd;
+    }
+
+    .memory-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--emerald-soft);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .memory-list {
+      flex: 1;
+      padding: 12px;
+      overflow-y: auto;
+      max-height: 410px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .mem-item {
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      transition: all 0.25s ease;
+    }
+
+    .mem-item.flash {
+      border-color: rgba(16, 185, 129, 0.65);
+      background: rgba(16, 185, 129, 0.12);
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.18);
+    }
+
+    .mem-item-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+      color: var(--text-dim);
+      font-size: 10px;
+    }
+
+    .mem-key {
+      color: #c4b5fd;
+      font-weight: 600;
+    }
+
+    .mem-val {
+      color: #e5e7eb;
+      line-height: 1.45;
+    }
+
+    .memory-footer {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-dim);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .quick-prompts-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      background: #0c1018;
+      border-top: 1px solid var(--border);
+    }
+
+    .qp-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .qp-btn {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .qp-btn:hover {
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    /* CLI Mode View */
+    .cli-workspace {
+      display: none;
+      padding: 20px;
+      min-height: 540px;
+      background: #090c12;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .cli-workspace.active {
+      display: flex;
+    }
+
+    .tui-wrap.hidden {
+      display: none;
+    }
+
+    .cli-output {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: #d1d5db;
+      overflow-y: auto;
+      max-height: 430px;
+      white-space: pre-wrap;
+    }
+
+    .cli-preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Sections */
+    .section {
+      padding: 68px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .section-head {
+      max-width: 720px;
+      margin-bottom: 40px;
+    }
+
+    .section-label {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--amber);
+      margin-bottom: 10px;
+    }
+
+    .section-title {
+      font-size: clamp(1.7rem, 3.2vw, 2.5rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      margin-bottom: 12px;
+    }
+
+    .section-desc {
+      color: var(--text-muted);
+      font-size: 1rem;
+    }
+
+    /* Bento Feature Cards */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+
+    .bento-card {
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+
+    .bento-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .bento-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--amber);
+      margin-bottom: 8px;
+    }
+
+    .bento-card h3 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    .bento-card p {
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    .mini-diagram {
+      border-radius: 10px;
+      background: #080b10;
+      border: 1px solid var(--border);
+      padding: 14px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: #d1d5db;
+    }
+
+    .diag-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.03);
+      margin-bottom: 6px;
+    }
+
+    .diag-row:last-child { margin-bottom: 0; }
+
+    .diag-core {
+      margin-top: 8px;
+      padding: 8px;
+      text-align: center;
+      border-radius: 7px;
+      background: rgba(167, 139, 250, 0.12);
+      border: 1px solid rgba(167, 139, 250, 0.35);
+      color: #ddd6fe;
+      font-weight: 600;
+    }
+
+    /* Architecture Flow */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+
+    .arch-step {
+      position: relative;
+      padding: 20px;
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+    }
+
+    .arch-step-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      margin-bottom: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--cyan);
+    }
+
+    .arch-step h4 {
+      font-size: 1rem;
+      margin-bottom: 6px;
+    }
+
+    .arch-step p {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    /* CLI Reference */
+    .ref-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    .ref-panel {
+      border-radius: var(--radius-lg);
+      background: #0b0e15;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .ref-panel-head {
+      padding: 14px 18px;
+      background: #10141f;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .ref-list {
+      padding: 10px 18px;
+    }
+
+    .ref-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      font-size: 13px;
+    }
+
+    .ref-row:last-child { border-bottom: none; }
+
+    .ref-cmd {
+      font-family: var(--font-mono);
+      color: #fbbf24;
+      white-space: nowrap;
+    }
+
+    .ref-desc {
+      color: var(--text-muted);
+      text-align: right;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 38px 0 48px;
+      color: var(--text-dim);
+      font-size: 13px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 100;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: #111827;
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      color: #6ee7b7;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Responsive */
+    @media (max-width: 1024px) {
+      .tui-workspace {
+        grid-template-columns: 1fr;
+      }
+      .memory-sidebar {
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+      .bento-grid {
+        grid-template-columns: 1fr;
+      }
+      .arch-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .ref-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .nav-links { display: none; }
+      .anatomy-divider { display: none; }
+      .panes-grid.layout-2,
+      .panes-grid.layout-3 {
+        grid-template-columns: 1fr;
+      }
+      .arch-grid {
+        grid-template-columns: 1fr;
+      }
+      .ref-row {
+        flex-direction: column;
+        gap: 4px;
+      }
+      .ref-desc {
+        text-align: left;
+      }
+    }
+
+    /* --- Additions for the real-ccx page --- */
+    .tag-new {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      vertical-align: middle;
+      background: var(--violet-soft);
+      border: 1px solid rgba(167, 139, 250, 0.35);
+      color: #c4b5fd;
+    }
+
+    .pool-row {
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      transition: all 0.25s ease;
+    }
+
+    .pool-row.flash {
+      border-color: rgba(251, 113, 133, 0.6);
+      background: rgba(251, 113, 133, 0.1);
+    }
+
+    .pool-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .pool-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .pool-plan {
+      color: var(--text-dim);
+      font-size: 10px;
+    }
+
+    .bar-line {
+      display: grid;
+      grid-template-columns: 22px 1fr 34px;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-dim);
+      font-size: 10px;
+      margin-top: 3px;
+    }
+
+    .bar {
+      height: 5px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.07);
+      overflow: hidden;
+    }
+
+    .bar > span {
+      display: block;
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.3s ease;
+    }
+
+    .bar-pct {
+      text-align: right;
+      color: var(--text-muted);
+    }
+
+    .threshold-note {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-dim);
+      padding: 0 2px;
+    }
+
+    .limits-box {
+      margin-top: 22px;
+      padding: 18px 20px;
+      border-radius: var(--radius-md);
+      background: rgba(251, 113, 133, 0.05);
+      border: 1px solid rgba(251, 113, 133, 0.22);
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .limits-box h4 {
+      color: #fda4af;
+      font-size: 0.95rem;
+      margin-bottom: 8px;
+    }
+
+    .limits-box ul {
+      padding-left: 18px;
+    }
+
+    .limits-box li {
+      margin: 4px 0;
+    }
+
+    .setup-steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 8px;
+    }
+
+    .setup-step {
+      padding: 18px;
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+    }
+
+    .setup-step pre {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #080b10;
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: #e5e7eb;
+      overflow-x: auto;
+    }
+
+    .setup-step p {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .footer-links a {
+      color: var(--text-muted);
+      margin-left: 16px;
+    }
+
+    .footer-links a:hover {
+      color: var(--text);
+    }
+
+    @media (max-width: 1024px) {
+      .setup-steps { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <div class="brand">
+        <span class="brand-mark">$ ccx</span>
+        <span>claude-tabs</span>
+        <span class="version-pill">v0.4.0 · macOS</span>
+      </div>
+
+      <nav class="nav-links">
+        <a href="#demo">Demo</a>
+        <a href="#features">Features</a>
+        <a href="#install">Install</a>
+        <a href="#architecture">How it works</a>
+        <a href="#commands">Commands</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn" href="https://github.com/BineTran/ccx" target="_blank" rel="noopener">★ GitHub</a>
+        <a class="btn btn-primary" href="#install">Install</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="container">
+      <div class="eyebrow">
+        <span class="pulse-dot"></span>
+        <span>For Claude Code · macOS · unofficial personal project</span>
+      </div>
+
+      <div>
+        <div class="name-anatomy" aria-label="Why the name ccx">
+          <span class="anatomy-token">
+            <span class="anatomy-code cc">cc</span>
+            <span>Claude Code</span>
+          </span>
+          <span class="anatomy-plus">+</span>
+          <span class="anatomy-token">
+            <span class="anatomy-code x">x</span>
+            <span class="anatomy-meaning"><b>⇄ switch</b></span>
+          </span>
+          <span class="anatomy-divider" aria-hidden="true"></span>
+          <span>Many accounts, one setup, switch per terminal tab.</span>
+        </div>
+      </div>
+
+      <h1>
+        <span class="gradient-text">Many Claude accounts.<br />One shared memory.<br />Switch per tab.</span>
+      </h1>
+
+      <p class="hero-sub">
+        <strong>ccx</strong> gives every Claude Code account its own profile, while <strong>memory, settings and skills stay shared</strong>.
+        See the <strong>5-hour / 7-day usage of every account</strong> at once, pin an account to a terminal tab,
+        and let <strong>ccx chat</strong> move a conversation to another account when one runs low.
+      </p>
+
+      <div class="install-wrap">
+        <div class="install-tabs" role="tablist">
+          <button class="install-tab active" onclick="setInstallTab('install', this)">1 · install</button>
+          <button class="install-tab" onclick="setInstallTab('zsh', this)">2 · zsh</button>
+          <button class="install-tab" onclick="setInstallTab('add', this)">3 · add account</button>
+        </div>
+        <div class="install-box">
+          <div class="install-cmd" id="installCmd"><span class="prompt">$</span>npm install -g claude-tabs</div>
+          <button class="copy-btn" onclick="copyInstall()">Copy</button>
+        </div>
+      </div>
+
+      <div class="hero-badges">
+        <span>MIT License</span>
+        <span>macOS only</span>
+        <span>Node ≥ 20</span>
+        <span>Needs Claude Code (claude on PATH)</span>
+        <span>Not affiliated with Anthropic</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Demo -->
+  <section class="demo-section" id="demo">
+    <div class="container">
+      <div class="demo-header-row">
+        <div class="demo-caption">
+          <span class="sim-tag">Simulated demo</span>
+          <span>Fake accounts and numbers, runs only in your browser. Nothing is sent anywhere.</span>
+        </div>
+
+        <div class="mode-switch">
+          <button class="mode-btn active" id="modeTuiBtn" onclick="switchDemoMode('tui')">ccx chat (web UI)</button>
+          <button class="mode-btn" id="modeCliBtn" onclick="switchDemoMode('cli')">ccx (terminal)</button>
+        </div>
+      </div>
+
+      <div class="terminal-shell">
+        <div class="terminal-topbar">
+          <div class="window-controls">
+            <div class="traffic-lights">
+              <span class="tl tl-red"></span>
+              <span class="tl tl-yellow"></span>
+              <span class="tl tl-green"></span>
+            </div>
+            <span class="term-title" id="terminalTitle">localhost · ccx chat</span>
+          </div>
+
+          <div class="toolbar-actions" id="tuiToolbar">
+            <button class="tool-chip" id="layout1Btn" onclick="setLayout(1)">1 pane</button>
+            <button class="tool-chip active" id="layout2Btn" onclick="setLayout(2)">2 panes</button>
+            <button class="tool-chip" id="layout3Btn" onclick="setLayout(3)">3 panes</button>
+            <button class="tool-chip warn" onclick="simulateLimit()">⚡ Push focused account to 92%</button>
+            <button class="tool-chip active" id="memToggleBtn" onclick="toggleMemoryDrawer()">Account pool</button>
+          </div>
+        </div>
+
+        <!-- Chat UI mode -->
+        <div class="tui-wrap" id="tuiWrap">
+          <div class="tui-workspace" id="tuiWorkspace">
+            <div class="panes-grid layout-2" id="panesGrid"></div>
+
+            <aside class="memory-sidebar">
+              <div class="memory-header">
+                <span class="memory-title">Account pool</span>
+                <span class="memory-badge" id="poolBadge">switch at 90%</span>
+              </div>
+              <div class="memory-list" id="poolList"></div>
+              <div class="memory-footer">
+                <div>Memory: <span style="color:#e5e7eb">~/.claude/projects</span> (symlinked into every profile)</div>
+                <div>Auto chats move to the account with room after a turn. Pinned chats never move.</div>
+              </div>
+            </aside>
+          </div>
+
+          <div class="quick-prompts-bar">
+            <span class="qp-label">Send to focused pane:</span>
+            <button class="qp-btn" onclick="sendQuick('Add a unit test for the date parser')">Add a unit test</button>
+            <button class="qp-btn" onclick="sendQuick('Refactor the usage cache into its own module')">Refactor usage cache</button>
+            <button class="qp-btn" onclick="sendQuick('Run the whole test suite and fix failures')">Run all tests (heavy)</button>
+          </div>
+        </div>
+
+        <!-- Terminal mode -->
+        <div class="cli-workspace" id="cliWorkspace">
+          <div class="cli-output" id="cliOutput"></div>
+          <div>
+            <div class="pane-form" style="margin-bottom: 10px;">
+              <span class="pane-prompt-char">~ $</span>
+              <input class="pane-input" id="cliInput" type="text" placeholder="Try: ccx list, ccx usage, cx work, ccx memory, ccx mcp sync, ccx github which, ccx --help" onkeydown="if(event.key==='Enter') runCliFromInput()" />
+              <button class="pane-send-btn" onclick="runCliFromInput()">Run</button>
+            </div>
+            <div class="cli-preset-row">
+              <span class="qp-label">Presets:</span>
+              <button class="qp-btn" onclick="runCliCommand('ccx list')">ccx list</button>
+              <button class="qp-btn" onclick="runCliCommand('ccx usage')">ccx usage</button>
+              <button class="qp-btn" onclick="runCliCommand('cx work')">cx work</button>
+              <button class="qp-btn" onclick="runCliCommand('ccx memory')">ccx memory</button>
+              <button class="qp-btn" onclick="runCliCommand('ccx mcp sync')">ccx mcp sync</button>
+              <button class="qp-btn" onclick="runCliCommand('ccx github which')">ccx github which</button>
+              <button class="qp-btn" onclick="runCliCommand('ccx --help')">ccx --help</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section class="section" id="features">
+    <div class="container">
+      <div class="section-head">
+        <div class="section-label">Why ccx</div>
+        <h2 class="section-title">For people who run Claude Code on more than one account.</h2>
+        <p class="section-desc">Stop logging out and in, stop losing memory between accounts, and know which account still has room before you start.</p>
+      </div>
+
+      <div class="bento-grid">
+        <div class="bento-card">
+          <div>
+            <div class="bento-num">01 / PROFILES · SHARED MEMORY</div>
+            <h3>One profile per account</h3>
+            <p>Each account gets its own <code>CLAUDE_CONFIG_DIR</code> and Keychain login. Memory, settings, skills, plugins and session history are symlinks to <code>~/.claude</code>, so every account sees the same memory.</p>
+          </div>
+          <div class="mini-diagram">
+            <div class="diag-row"><span>● main</span><span style="color:#6ee7b7">~/.claude</span></div>
+            <div class="diag-row"><span>● work</span><span style="color:#fbbf24">~/.ccx/profiles/work</span></div>
+            <div class="diag-row"><span>● side</span><span style="color:#38bdf8">~/.ccx/profiles/side</span></div>
+            <div class="diag-core">projects/ · skills/ · settings.json → ~/.claude</div>
+          </div>
+        </div>
+
+        <div class="bento-card">
+          <div>
+            <div class="bento-num">02 / USAGE AT A GLANCE</div>
+            <h3>Usage of every account</h3>
+            <p><code>ccx usage</code> shows the 5-hour and 7-day limits of all accounts in one table, with reset times. Also as a menu bar plugin (SwiftBar) and a Claude Code statusline.</p>
+          </div>
+          <div class="mini-diagram">
+            <div class="diag-row"><span>main  ██████░░░░</span><span>57%</span></div>
+            <div class="diag-row"><span>work  █░░░░░░░░░</span><span>11%</span></div>
+            <div class="diag-row"><span>side  ░░░░░░░░░░</span><span>2%</span></div>
+            <div class="diag-core" style="background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.35);color:#6ee7b7">cached 60 s · percentages only</div>
+          </div>
+        </div>
+
+        <div class="bento-card">
+          <div>
+            <div class="bento-num">03 / PER-TAB SWITCHING</div>
+            <h3>Pin an account to a tab</h3>
+            <p><code>cx work</code> pins this terminal tab, <code>ccx use</code> sets the machine default, <code>ccx tab</code> opens a new pinned tab. The Claude Code VS Code extension can follow ccx per folder.</p>
+          </div>
+          <div class="mini-diagram">
+            <div class="diag-row"><span>1. tab pin</span><span style="color:#fbbf24">cx work</span></div>
+            <div class="diag-row"><span>2. default</span><span style="color:#6ee7b7">ccx use side</span></div>
+            <div class="diag-row"><span>3. fallback</span><span style="color:#38bdf8">main</span></div>
+            <div class="diag-core">first match wins</div>
+          </div>
+        </div>
+
+        <div class="bento-card">
+          <div>
+            <div class="bento-num">04 / CCX CHAT <span class="tag-new">0.4.0</span></div>
+            <h3>Chat that changes account for you</h3>
+            <p><code>ccx chat</code> opens a local web UI with split panes (up to 8). An <b>Auto</b> chat moves to another account after a turn once its 5-hour usage passes the threshold (90% by default). <b>Pin</b> keeps it where it is.</p>
+          </div>
+          <div class="mini-diagram">
+            <div class="diag-row"><span>turn on <b style="color:#6ee7b7">main</b></span><span>5h 92%</span></div>
+            <div class="diag-row" style="border:1px solid rgba(251,113,133,0.35)"><span style="color:#fda4af">≥ 90% threshold</span><span>Auto</span></div>
+            <div class="diag-row"><span>next turn on <b style="color:#fbbf24">work</b></span><span>--resume</span></div>
+            <div class="diag-core" style="background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.35);color:#6ee7b7">same session id, context kept</div>
+          </div>
+        </div>
+
+        <div class="bento-card">
+          <div>
+            <div class="bento-num">05 / GITHUB ACCOUNTS <span class="tag-new">0.4.0</span></div>
+            <h3>The right GitHub account per repo</h3>
+            <p>Optional. <code>ccx github</code> reuses <code>gh</code> logins and installs <code>git</code>/<code>gh</code> shims that pick the account on every call: by tab, folder, repo owner, or default.</p>
+          </div>
+          <div class="mini-diagram">
+            <div class="diag-row"><span>cx github work</span><span>tab</span></div>
+            <div class="diag-row"><span>ccx github bind</span><span>folder</span></div>
+            <div class="diag-row"><span>ccx github owners</span><span>origin owner</span></div>
+            <div class="diag-core">nothing happens until ccx github add</div>
+          </div>
+        </div>
+
+        <div class="bento-card">
+          <div>
+            <div class="bento-num">06 / MCP SYNC <span class="tag-new">0.4.0</span></div>
+            <h3>Same MCP servers everywhere</h3>
+            <p>User-scope MCP servers live in each profile's own <code>.claude.json</code>. <code>ccx mcp sync</code> copies missing ones across profiles and leaves conflicting configs alone.</p>
+          </div>
+          <div class="mini-diagram">
+            <div class="diag-row"><span>main</span><span>github · linear</span></div>
+            <div class="diag-row"><span>work</span><span>github</span></div>
+            <div class="diag-row"><span>side</span><span>—</span></div>
+            <div class="diag-core">ccx mcp sync → all have github · linear</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Install -->
+  <section class="section" id="install">
+    <div class="container">
+      <div class="section-head">
+        <div class="section-label">Install</div>
+        <h2 class="section-title">Three steps.</h2>
+        <p class="section-desc">The account you already use (<code>~/.claude</code>) becomes <code>main</code> and is left untouched.</p>
+      </div>
+
+      <div class="setup-steps">
+        <div class="setup-step">
+          <span class="arch-step-tag">01 · package</span>
+          <p>Install the npm package <code>claude-tabs</code>. The command is <code>ccx</code>.</p>
+          <pre>npm install -g claude-tabs</pre>
+        </div>
+        <div class="setup-step">
+          <span class="arch-step-tag">02 · shell</span>
+          <p>Add the zsh functions (<code>claude()</code> and <code>cx</code>).</p>
+          <pre>echo 'eval "$(ccx init zsh)"' >> ~/.zshrc
+exec zsh</pre>
+        </div>
+        <div class="setup-step">
+          <span class="arch-step-tag">03 · accounts</span>
+          <p>Add a second account. Login opens in a private browser window so your everyday account is never picked by mistake.</p>
+          <pre>ccx add work
+ccx usage</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- How it works -->
+  <section class="section" id="architecture">
+    <div class="container">
+      <div class="section-head">
+        <div class="section-label">How it works</div>
+        <h2 class="section-title">Separate logins, shared everything else.</h2>
+        <p class="section-desc">ccx is a thin layer over Claude Code's own config folders. No proxy, no token handling of its own.</p>
+      </div>
+
+      <div class="arch-grid">
+        <div class="arch-step">
+          <span class="arch-step-tag">01 · Profiles</span>
+          <h4>CLAUDE_CONFIG_DIR</h4>
+          <p>Each profile is <code>~/.ccx/profiles/&lt;name&gt;</code>. Its login (Keychain entry) and <code>.claude.json</code> belong to that profile only.</p>
+        </div>
+        <div class="arch-step">
+          <span class="arch-step-tag">02 · Symlinks</span>
+          <h4>Shared memory</h4>
+          <p><code>projects/</code>, <code>CLAUDE.md</code>, <code>skills/</code>, <code>settings.json</code>, <code>plugins/</code> and more point to <code>~/.claude</code>. Memory written by one account is visible to all.</p>
+        </div>
+        <div class="arch-step">
+          <span class="arch-step-tag">03 · Picking</span>
+          <h4>Per tab, per folder</h4>
+          <p>Tab pin (<code>CCX_PROFILE</code>) → machine default (<code>~/.ccx/current</code>) → <code>main</code>. VS Code uses a process wrapper bound per folder.</p>
+        </div>
+        <div class="arch-step">
+          <span class="arch-step-tag">04 · Usage</span>
+          <h4>Same source as /usage</h4>
+          <p>Usage comes from the endpoint Claude Code's own <code>/usage</code> calls, cached for 60 s. ccx never refreshes tokens itself; it asks <code>claude</code> to.</p>
+        </div>
+      </div>
+
+      <div class="limits-box">
+        <h4>Limits, honestly</h4>
+        <ul>
+          <li><b>Not an official Anthropic tool.</b> It relies on Claude Code internals (an undocumented usage API, Keychain storage) and may break when Claude Code updates.</li>
+          <li>Use it with <b>your own</b> accounts only, never to share accounts, and follow <a href="https://www.anthropic.com/legal/consumer-terms" target="_blank" rel="noopener" style="text-decoration:underline">Anthropic's terms</a>.</li>
+          <li>The desktop app (Code tab) uses its own login and does not follow ccx. Memory is still shared.</li>
+          <li>A running <code>claude</code> session keeps the account it started with. Shell integration is zsh only.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Commands -->
+  <section class="section" id="commands">
+    <div class="container">
+      <div class="section-head">
+        <div class="section-label">Reference</div>
+        <h2 class="section-title">The commands.</h2>
+        <p class="section-desc">Run <code>ccx --help</code> for the full list. The interface is English, or Vietnamese when <code>LANG</code> starts with <code>vi</code> (<code>CCX_LANG</code> overrides).</p>
+      </div>
+
+      <div class="ref-grid">
+        <div class="ref-panel">
+          <div class="ref-panel-head">
+            <span>Accounts</span>
+            <span style="color:var(--text-dim);font-size:11px">shell</span>
+          </div>
+          <div class="ref-list">
+            <div class="ref-row"><span class="ref-cmd">ccx add &lt;name&gt;</span><span class="ref-desc">Add an account: profile, shared links, browser login</span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx list</span><span class="ref-desc">Profiles, email, plan, token state</span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx usage [--refresh]</span><span class="ref-desc">5-hour / 7-day usage of every account</span></div>
+            <div class="ref-row"><span class="ref-cmd">cx &lt;name&gt; | cx -</span><span class="ref-desc">Pin / unpin an account for this tab</span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx use &lt;name&gt;</span><span class="ref-desc">Default for unpinned tabs and new terminals</span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx tab &lt;name&gt;</span><span class="ref-desc">New iTerm2 tab / Terminal window pinned to it</span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx run &lt;name&gt; -- &lt;args&gt;</span><span class="ref-desc">Run claude once with another account</span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx login | logout &lt;name&gt;</span><span class="ref-desc">Log in again / log out, keep the profile</span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx remove &lt;name&gt;</span><span class="ref-desc">Delete a profile; shared items stay</span></div>
+          </div>
+        </div>
+
+        <div class="ref-panel">
+          <div class="ref-panel-head">
+            <span>Tools &amp; integrations</span>
+            <span style="color:var(--text-dim);font-size:11px">shell</span>
+          </div>
+          <div class="ref-list">
+            <div class="ref-row"><span class="ref-cmd">ccx chat [--port N]</span><span class="ref-desc">Multi-account chat web UI on localhost <span class="tag-new">0.4.0</span></span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx memory</span><span class="ref-desc">Memory of this folder and which profiles share it</span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx mcp [sync | rm &lt;server&gt;]</span><span class="ref-desc">MCP servers of every profile <span class="tag-new">0.4.0</span></span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx github &lt;cmd&gt;</span><span class="ref-desc">Many GitHub accounts for gh/git <span class="tag-new">0.4.0</span></span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx vscode install | use</span><span class="ref-desc">Make the VS Code extension follow ccx</span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx statusline</span><span class="ref-desc">One line for Claude Code's statusLine</span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx init swiftbar</span><span class="ref-desc">Menu bar plugin (SwiftBar)</span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx doctor [--fix]</span><span class="ref-desc">Check symlinks, split memory, Keychain</span></div>
+            <div class="ref-row"><span class="ref-cmd">ccx uninstall</span><span class="ref-desc">Remove ccx completely; ~/.claude stays</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong style="color:var(--text)">ccx</strong> (npm: claude-tabs) · MIT · personal project, not affiliated with or endorsed by Anthropic.
+      </div>
+      <div class="footer-links mono" style="font-size:12px">
+        <a href="https://github.com/BineTran/ccx" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://www.npmjs.com/package/claude-tabs" target="_blank" rel="noopener">npm</a>
+        <a href="https://github.com/BineTran/ccx/blob/master/README.vi.md" target="_blank" rel="noopener">Tiếng Việt</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast">Copied to clipboard!</div>
+
+  <script>
+    // Everything below is a simulation with fake accounts and numbers.
+    const THRESHOLD = 90;
+
+    const ACCOUNTS = {
+      main: { color: '#10b981', plan: 'pro', fiveH: 57, sevenD: 24 },
+      work: { color: '#f59e0b', plan: 'team', fiveH: 11, sevenD: 40 },
+      side: { color: '#38bdf8', plan: 'max', fiveH: 2, sevenD: 7 }
+    };
+
+    const INSTALL_CMDS = {
+      install: 'npm install -g claude-tabs',
+      zsh: `echo 'eval "$(ccx init zsh)"' >> ~/.zshrc && exec zsh`,
+      add: 'ccx add work'
+    };
+
+    let currentLayout = 2;
+    let focusedPaneId = 1;
+    let poolVisible = true;
+    let openDropdownPaneId = null;
+    let flashAccount = null;
+
+    let panes = [
+      {
+        id: 1, title: 'api · ~/code/api', account: 'main', pinned: false,
+        messages: [
+          { type: 'user', text: 'Why does the usage cache return stale data after a refresh?' },
+          { type: 'ai', account: 'main', text: 'The cache key ignores the profile name, so two accounts share one entry. I will key it by profile and add a test.' }
+        ]
+      },
+      {
+        id: 2, title: 'web · ~/code/web', account: 'work', pinned: true,
+        messages: [
+          { type: 'system', text: 'Pinned to work · this chat never changes account' },
+          { type: 'user', text: 'Add a loading state to the settings page.' },
+          { type: 'ai', account: 'work', text: 'Added a skeleton while settings load and disabled Save until the request finishes.' }
+        ]
+      },
+      {
+        id: 3, title: 'notes · ~/notes', account: 'side', pinned: false,
+        messages: [
+          { type: 'ai', account: 'side', text: 'New chat on Auto. I can read the same memory as your other accounts.' }
+        ]
+      }
+    ];
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function setInstallTab(key, btn) {
+      document.querySelectorAll('.install-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('installCmd').innerHTML = `<span class="prompt">$</span>${escapeHtml(INSTALL_CMDS[key])}`;
+    }
+
+    function copyInstall() {
+      const text = document.getElementById('installCmd').innerText.replace(/^\$\s*/, '');
+      if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+      showToast('Copied!');
+    }
+
+    function switchDemoMode(mode) {
+      const isChat = mode === 'tui';
+      document.getElementById('modeTuiBtn').classList.toggle('active', isChat);
+      document.getElementById('modeCliBtn').classList.toggle('active', !isChat);
+      document.getElementById('tuiWrap').classList.toggle('hidden', !isChat);
+      document.getElementById('tuiToolbar').style.display = isChat ? 'flex' : 'none';
+      document.getElementById('cliWorkspace').classList.toggle('active', !isChat);
+      document.getElementById('terminalTitle').textContent = isChat ? 'localhost · ccx chat' : 'zsh · ccx (simulated)';
+    }
+
+    // --- Account pool ---
+    function barColor(pct) {
+      return pct >= THRESHOLD ? '#fb7185' : pct >= 70 ? '#f59e0b' : '#10b981';
+    }
+
+    function renderPool() {
+      document.getElementById('poolList').innerHTML = Object.entries(ACCOUNTS).map(([name, a]) => `
+        <div class="pool-row ${flashAccount === name ? 'flash' : ''}">
+          <div class="pool-head">
+            <span class="pool-name"><span class="acct-dot" style="background:${a.color}"></span>${name}</span>
+            <span class="pool-plan">${a.plan}</span>
+          </div>
+          <div class="bar-line"><span>5h</span><div class="bar"><span style="width:${a.fiveH}%;background:${barColor(a.fiveH)}"></span></div><span class="bar-pct">${a.fiveH}%</span></div>
+          <div class="bar-line"><span>7d</span><div class="bar"><span style="width:${a.sevenD}%;background:#6b7280"></span></div><span class="bar-pct">${a.sevenD}%</span></div>
+        </div>
+      `).join('') + `<div class="threshold-note">Auto chats move when 5h ≥ ${THRESHOLD}%</div>`;
+    }
+
+    // Same rule as ccx: among other accounts under the threshold, take the one with the most room.
+    function nextAccount(pane) {
+      if (pane.pinned || ACCOUNTS[pane.account].fiveH < THRESHOLD) return null;
+      const others = Object.entries(ACCOUNTS)
+        .filter(([n, a]) => n !== pane.account && a.fiveH < THRESHOLD)
+        .sort((x, y) => x[1].fiveH - y[1].fiveH);
+      return others.length ? others[0][0] : null;
+    }
+
+    // --- Panes ---
+    function renderPanes() {
+      const grid = document.getElementById('panesGrid');
+      grid.className = `panes-grid layout-${currentLayout}`;
+      [1, 2, 3].forEach(n => document.getElementById(`layout${n}Btn`).classList.toggle('active', currentLayout === n));
+
+      const visible = panes.slice(0, currentLayout);
+      grid.innerHTML = visible.map(pane => {
+        const acct = ACCOUNTS[pane.account];
+        const msgs = pane.messages.map(m => {
+          if (m.type === 'system') {
+            return `<div class="msg-system ${m.isError ? 'rate-limit' : ''}">${escapeHtml(m.text)}</div>`;
+          }
+          const isUser = m.type === 'user';
+          return `
+            <div class="msg ${isUser ? 'user' : 'ai'}">
+              <div class="msg-meta">
+                <span class="${isUser ? 'msg-role-user' : 'msg-role-ai'}">${isUser ? 'you' : 'claude'}</span>
+                ${isUser ? '' : `<span>·</span><span>${escapeHtml(m.account)}</span>`}
+              </div>
+              <div class="msg-body">${escapeHtml(m.text)}</div>
+            </div>`;
+        }).join('');
+
+        const options = [
+          `<button class="acct-option ${!pane.pinned ? 'current' : ''}" onclick="event.stopPropagation(); setAuto(${pane.id})">
+             <span>Auto</span><span style="color:var(--text-dim)">switch at ${THRESHOLD}%</span>
+           </button>`,
+          ...Object.entries(ACCOUNTS).map(([name, a]) => `
+            <button class="acct-option ${pane.pinned && pane.account === name ? 'current' : ''}"
+                    onclick="event.stopPropagation(); pinPane(${pane.id}, '${name}')">
+              <span style="display:flex;align-items:center;gap:7px"><span class="acct-dot" style="background:${a.color}"></span>Pin ${name}</span>
+              <span style="color:var(--text-dim)">5h ${a.fiveH}%</span>
+            </button>`)
+        ].join('');
+
+        return `
+          <div class="chat-pane ${pane.id === focusedPaneId ? 'focused' : ''}" onclick="focusPane(${pane.id})">
+            <div class="pane-header">
+              <div class="pane-title-group">
+                <span class="pane-index">P${pane.id}</span>
+                <span class="pane-name">${escapeHtml(pane.title)}</span>
+              </div>
+              <button class="account-pill-btn" onclick="event.stopPropagation(); toggleDropdown(${pane.id})" title="Auto or pin an account">
+                <span class="acct-dot" style="background:${acct.color}"></span>
+                <span>${pane.account}</span>
+                <span style="color:var(--text-dim)">${pane.pinned ? '📌' : 'auto'} ▾</span>
+              </button>
+            </div>
+            <div class="acct-dropdown ${openDropdownPaneId === pane.id ? 'open' : ''}">
+              <div class="acct-dropdown-title">Account for this chat</div>
+              ${options}
+            </div>
+            <div class="pane-messages" id="paneMsgs-${pane.id}">${msgs}</div>
+            <div class="pane-input-area">
+              <form class="pane-form" onsubmit="event.preventDefault(); submitPane(${pane.id})">
+                <span class="pane-prompt-char">&gt;</span>
+                <input class="pane-input" id="paneInput-${pane.id}" type="text" placeholder="Message Claude…" />
+                <button class="pane-send-btn" type="submit">Send</button>
+              </form>
+            </div>
+          </div>`;
+      }).join('');
+
+      visible.forEach(p => {
+        const box = document.getElementById(`paneMsgs-${p.id}`);
+        if (box) box.scrollTop = box.scrollHeight;
+      });
+    }
+
+    function render() {
+      renderPanes();
+      renderPool();
+    }
+
+    function focusPane(id) {
+      if (focusedPaneId !== id) {
+        focusedPaneId = id;
+        openDropdownPaneId = null;
+        renderPanes();
+      }
+    }
+
+    function setLayout(n) {
+      currentLayout = n;
+      if (focusedPaneId > n) focusedPaneId = n;
+      openDropdownPaneId = null;
+      renderPanes();
+    }
+
+    function toggleMemoryDrawer() {
+      poolVisible = !poolVisible;
+      document.getElementById('tuiWorkspace').classList.toggle('memory-hidden', !poolVisible);
+      document.getElementById('memToggleBtn').classList.toggle('active', poolVisible);
+    }
+
+    function toggleDropdown(id) {
+      openDropdownPaneId = openDropdownPaneId === id ? null : id;
+      renderPanes();
+    }
+
+    document.addEventListener('click', () => {
+      if (openDropdownPaneId !== null) {
+        openDropdownPaneId = null;
+        renderPanes();
+      }
+    });
+
+    function setAuto(id) {
+      const pane = panes.find(p => p.id === id);
+      openDropdownPaneId = null;
+      if (pane.pinned) {
+        pane.pinned = false;
+        pane.messages.push({ type: 'system', text: `Auto · may move to another account after a turn once ${pane.account} reaches ${THRESHOLD}%` });
+      }
+      renderPanes();
+    }
+
+    function pinPane(id, name) {
+      const pane = panes.find(p => p.id === id);
+      openDropdownPaneId = null;
+      const from = pane.account;
+      pane.pinned = true;
+      pane.account = name;
+      pane.messages.push({
+        type: 'system',
+        text: from === name ? `Pinned to ${name} · this chat never changes account` : `Pinned to ${name} · next turn resumes the same session (${from} → ${name})`
+      });
+      renderPanes();
+    }
+
+    // After a turn: move Auto chats that crossed the threshold (like ccx chat).
+    function afterTurn(pane) {
+      const target = nextAccount(pane);
+      const used = ACCOUNTS[pane.account].fiveH;
+      if (target) {
+        pane.messages.push({
+          type: 'system',
+          text: `${pane.account} 5h at ${used}% (≥ ${THRESHOLD}%) → next turn continues on ${target} with --resume, same session`
+        });
+        pane.account = target;
+      } else if (used >= THRESHOLD && pane.pinned) {
+        pane.messages.push({ type: 'system', isError: true, text: `${pane.account} 5h at ${used}% · pinned, so this chat stays here` });
+      } else if (used >= THRESHOLD) {
+        pane.messages.push({ type: 'system', isError: true, text: `Every account is at or over ${THRESHOLD}% · staying on ${pane.account}` });
+      }
+    }
+
+    function simulateLimit() {
+      const pane = panes.find(p => p.id === focusedPaneId) || panes[0];
+      ACCOUNTS[pane.account].fiveH = 92;
+      flashAccount = pane.account;
+      pane.messages.push({ type: 'system', isError: true, text: `Simulated: ${pane.account} 5-hour usage is now 92%. Send a message to see what happens after the turn.` });
+      render();
+      setTimeout(() => { flashAccount = null; renderPool(); }, 1200);
+    }
+
+    function sendQuick(text) {
+      const input = document.getElementById(`paneInput-${focusedPaneId}`);
+      if (!input) return;
+      input.value = text;
+      submitPane(focusedPaneId);
+    }
+
+    function submitPane(id) {
+      const input = document.getElementById(`paneInput-${id}`);
+      const raw = input ? input.value.trim() : '';
+      if (!raw) return;
+      input.value = '';
+      focusedPaneId = id;
+      const pane = panes.find(p => p.id === id);
+      pane.messages.push({ type: 'user', text: raw });
+      renderPanes();
+
+      setTimeout(() => {
+        const a = ACCOUNTS[pane.account];
+        const cost = /whole|all|heavy/i.test(raw) ? 35 : 6;
+        a.fiveH = Math.min(100, a.fiveH + cost);
+        a.sevenD = Math.min(100, a.sevenD + Math.ceil(cost / 5));
+        pane.messages.push({ type: 'ai', account: pane.account, text: `(simulated reply) Done on ${pane.account}. This turn used about ${cost}% of its 5-hour limit.` });
+        afterTurn(pane);
+        render();
+      }, 350);
+    }
+
+    // --- Terminal playground (fake output in the real format) ---
+    const CLI_RESPONSES = {
+      'ccx list': `   PROFILE  ACCOUNT            PLAN   LOGIN
+★  main     you@example.com    pro    ok · token valid for 2 h 20 min
+ ● work     you@work.example   team   ok · token valid for 1 h 14 min
+   side     you@side.example   max    ok · token valid for 3 h 02 min
+
+★ default (ccx use)   ● this tab (cx)
+Desktop app (Code tab): uses its own login · switch account inside the app`,
+      'ccx usage': `                 5 HOURS                    7 DAYS
+★  main  pro     ██████░░░░  57%  ↻ 17:50    ██░░░░░░░░  24%  ↻ Thu
+ ● work  team    █░░░░░░░░░  11%  ↻ 21:10    ████░░░░░░  40%  ↻ Fri
+   side  max     ░░░░░░░░░░   2%  ↻ 21:00    █░░░░░░░░░   7%  ↻ Sun
+
+Running: main ×2 · work ×1
+Updated 16:37 · cache 60s`,
+      'cx work': `Tab pinned to work (CCX_PROFILE=work)
+claude in this tab now runs as you@work.example`,
+      'ccx memory': `Folder        ~/code/api
+Memory        ~/.claude/projects/-Users-you-code-api/memory/
+CLAUDE.md     ~/.claude/CLAUDE.md
+
+  main      ~/.claude                       ✓ source
+  work      projects → ~/.claude/projects   ✓ shared
+  side      projects → ~/.claude/projects   ✓ shared
+
+Memory written by one account is visible to the others in their next session.`,
+      'ccx mcp sync': `✓ work: + linear
+✓ side: + github, linear
+OAuth MCP servers may need /mcp → Authenticate once in each profile.`,
+      'ccx github which': `~/code/api → work (you-at-work) · repo owned by acme (remote origin)`,
+      'ccx --help': `ccx — many Claude Code accounts on one machine
+
+  ccx list                    profiles (★ default, ● this tab)
+  ccx add <name>              add an account: profile, shared memory, login
+  ccx login | logout <name>   log in again / log out, keep the profile
+  ccx use <name> | --auto     change the default account
+  cx <name> | cx | cx -       pin this tab / show / unpin (zsh function)
+  ccx tab <name>              new terminal tab pinned to an account
+  ccx run <name> -- <args>    run claude once with another account
+  ccx usage [--refresh]       5-hour / 7-day usage of every account
+  ccx memory                  memory of this folder and who shares it
+  ccx chat [--port N]         multi-account chat web UI (localhost)
+  ccx mcp [sync | rm <srv>]   user-scope MCP servers of every profile
+  ccx github <cmd>            many GitHub accounts for gh/git
+  ccx vscode install | use    make the VS Code extension follow ccx
+  ccx doctor [--fix]          check and repair the setup`
+    };
+
+    function initCli() {
+      document.getElementById('cliOutput').textContent =
+        'Simulated terminal with fake accounts. Click a preset or type a command.\n\n';
+    }
+
+    function runCliFromInput() {
+      const inp = document.getElementById('cliInput');
+      const cmd = inp.value.trim();
+      if (!cmd) return;
+      inp.value = '';
+      runCliCommand(cmd);
+    }
+
+    function runCliCommand(cmd) {
+      const out = document.getElementById('cliOutput');
+      const res = CLI_RESPONSES[cmd] || `(not in this demo) Try: ${Object.keys(CLI_RESPONSES).join(', ')}`;
+      out.textContent += `$ ${cmd}\n${res}\n\n`;
+      out.scrollTop = out.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    render();
+    initCli();
+  </script>
+</body>
+</html>

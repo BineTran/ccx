@@ -11,10 +11,10 @@ const short = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
 const base = (p: string) => p.split("/").filter(Boolean).at(-1) ?? p
 const OTHER = "\u0000other"
 const CARDS = [
-  { icon: I.test, t: "Chạy test", d: "Chạy bộ test của thư mục và báo ca lỗi", prompt: "Chạy test và báo kết quả" },
-  { icon: I.review, t: "Review diff", d: "Đọc thay đổi chưa commit, chỉ ra bug", prompt: "Review diff hiện tại, chỉ ra bug nếu có" },
-  { icon: I.git, t: "Commit", d: "Viết commit message rồi commit", prompt: "Commit thay đổi hiện tại" },
-  { icon: I.doc, t: "Giải thích code", d: "Tóm tắt luồng chính kèm file:line", prompt: "Giải thích luồng chính của repo này kèm file:line" },
+  { tone: "emerald", icon: I.test, t: "Chạy test", d: "Chạy bộ test của thư mục và báo lỗi", prompt: "Chạy test và báo kết quả" },
+  { tone: "indigo", icon: I.review, t: "Review diff", d: "Đọc thay đổi chưa commit, chỉ ra bug", prompt: "Review diff hiện tại, chỉ ra bug nếu có" },
+  { tone: "amber", icon: I.git, t: "Commit", d: "Viết commit message rồi commit", prompt: "Commit thay đổi hiện tại" },
+  { tone: "rose", icon: I.doc, t: "Giải thích code", d: "Tóm tắt luồng chính kèm file:line", prompt: "Giải thích luồng chính của repo này kèm file:line" },
 ]
 
 export function ago(iso: string): string {
@@ -71,19 +71,17 @@ export function NewChat({ state, menu, onCreated, onOpen, openIds }: Props) {
   return (
     <section data-testid="new-chat" className="contents">
       <header className="ph">
-        <span className="dot" />
-        <div className="ttl"><b>Chat mới</b><span className="sub mono">{folder ? short(folder) : "chưa chọn thư mục"}</span></div>
+        <div className="ttl"><b>Chat mới</b><span className="path-pill" title={folder || undefined}>{I.folder}<span>{folder ? short(folder) : "chưa chọn thư mục"}</span></span></div>
         <button type="button" className="chip" data-testid="profile" data-pop-trigger aria-haspopup="menu" title="Chọn profile cho pane này" onClick={(e) => openMenu(profMenu(), ...at(e))}>
           <span className="av">{profile === "auto" ? "A" : label(profile).slice(0, 1)}</span>{profile === "auto" ? "Tự động" : label(profile)}<span className="pm">· {profile === "auto" ? "theo ngưỡng" : "ghim"}</span>{I.down}
         </button>
-        {model && <span className="mtag">{modelName(model)}</span>}
-        <span className="st">rảnh</span>
+        <span className="st"><span className="pdot" />rảnh</span>
         <button type="button" className="ibtn" data-testid="pane-menu" data-pop-trigger aria-label="Menu pane" aria-haspopup="menu"
           onClick={(e) => openMenu(menu(), ...at(e, e.currentTarget.offsetWidth - 240))}>{I.more}</button>
       </header>
       <div className="main empty">
         <div className="body">
-          <div className="hero"><span className="mark" aria-hidden="true">cx</span><h2>Chat mới</h2>
+          <div className="hero"><span className="hero-emblem" aria-hidden="true">cx</span><h2>Chat mới</h2>
             <p>trong <code>{folder ? short(folder) : "…"}</code> · {runOn}{model && <> · {modelName(model)}</>}</p></div>
         </div>
         <form className="cw" onSubmit={(e) => { e.preventDefault(); send() }}>
@@ -113,18 +111,18 @@ export function NewChat({ state, menu, onCreated, onOpen, openIds }: Props) {
               </label>
               <span className="sid mono">chưa có session</span>
               <span className="grow" />
-              <button type="submit" className="send" data-testid="create" aria-label="Gửi (Enter)" title="Gửi (Enter)" disabled={busy || !draft.trim()}>{busy ? I.spin : I.send}</button>
+              <button type="submit" className={`send${draft.trim() && !busy ? " ready" : ""}`} data-testid="create" aria-label="Gửi (Enter)" title="Gửi (Enter)" disabled={busy || !draft.trim()}>{busy ? I.spin : I.send}</button>
             </div>
           </div>
           {error && <p className="note err-c">{error}</p>}
         </form>
         <div className="below">
           <div className="cards">
-            {CARDS.map((c) => <button key={c.t} type="button" className="card" onClick={() => send(c.prompt)}>{c.icon}<b>{c.t}</b><span>{c.d}</span></button>)}
+            {CARDS.map((c) => <button key={c.t} type="button" className="card" onClick={() => send(c.prompt)}><span className={`ci ${c.tone}`}>{c.icon}</span><b>{c.t}</b><span>{c.d}</span></button>)}
           </div>
           {recent.length > 0 && (
             <div className="recent"><h3>Chat gần đây trong {base(folder)}</h3>
-              {recent.map((c) => <button key={c.id} type="button" onClick={() => onOpen(c)}>{I.chat}<span>{c.title || "Chưa đặt tên"}</span><span className="when">{ago(c.updatedAt)}</span></button>)}
+              {recent.map((c) => <button key={c.id} type="button" onClick={() => onOpen(c)}>{I.chat}<span className="rt">{c.title || "Chưa đặt tên"}</span>{c.branch && <span className="branch-tag">{I.branch}{c.branch}</span>}<span className="when">{ago(c.updatedAt)}</span></button>)}
             </div>
           )}
         </div>

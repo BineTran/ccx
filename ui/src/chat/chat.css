@@ -160,8 +160,8 @@ svg { flex: none; }
 .pane.focus { border-color: var(--accent-border); box-shadow: 0 0 0 1px rgba(99, 102, 241, .12); }
 .ph { height: 46px; flex: none; padding: 0 10px 0 14px; border-bottom: 1px solid var(--border-subtle); display: flex; align-items: center; gap: 8px; background: linear-gradient(180deg, rgba(255, 255, 255, .015) 0%, transparent 100%); }
 .ttl { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
-.ttl b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.path-pill { display: inline-flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 11px; color: var(--text-secondary); background: var(--bg-surface); border: 1px solid var(--border-subtle); padding: 2px 8px; border-radius: 6px; white-space: nowrap; min-width: 0; flex-shrink: 1; overflow: hidden; }
+.ttl b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 48px; flex: 0 1 auto; }
+.path-pill { display: inline-flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 11px; color: var(--text-secondary); background: var(--bg-surface); border: 1px solid var(--border-subtle); padding: 2px 8px; border-radius: 6px; white-space: nowrap; min-width: 0; flex: 0 1000 auto; overflow: hidden; }
 .path-pill span { overflow: hidden; text-overflow: ellipsis; }
 .ren { font-weight: 600; border: 1px solid var(--border-focus); border-radius: 6px; padding: 2px 6px; background: var(--bg-input); width: 100%; outline: 0; }
 .chip { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px 0 5px; border-radius: 99px; background: var(--bg-surface); border: 1px solid var(--border-subtle); font-size: 12px; white-space: nowrap; transition: border-color .15s; flex: none; }

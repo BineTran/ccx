@@ -88,20 +88,18 @@ export function Pane({ chat, profiles, quota, menu, renaming, setRenaming, onCha
   return (
     <section data-testid="pane" className="contents" onKeyDown={(e) => { if (e.key === "Escape" && s.busy && !renaming) { e.preventDefault(); stop() } }}>
       <header className="ph">
-        <span className={`dot ${cls}`} />
         <div className="ttl">
           {renaming
             ? <input className="ren" autoFocus defaultValue={chat.title} maxLength={80} aria-label="Tên chat" data-testid="rename"
                 onFocus={(e) => e.currentTarget.select()} onBlur={(e) => rename(e.currentTarget.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); rename(e.currentTarget.value) } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); rename(null) } }} />
             : <b onDoubleClick={() => setRenaming(true)} title="Bấm đúp để đổi tên">{chat.title}</b>}
-          <span className="sub mono" title={chat.folder}>{short(chat.folder)}</span>
+          <span className="path-pill" title={chat.folder}>{I.folder}<span>{short(chat.folder)}</span></span>
         </div>
         <button type="button" className="chip" data-testid="profile-chip" data-pop-trigger aria-haspopup="menu" title="Chọn profile cho pane này"
           onClick={(e) => openMenu(profMenu(), ...at(e))}>
           <span className="av">{label(acct).slice(0, 1)}</span>{label(acct)}<span className="pm">· {chat.pinned ? "ghim" : "tự động"}</span>{I.down}
         </button>
-        {(s.model || chat.model) && <span className="mtag" data-testid="model-tag" title="Model đang dùng">{modelName(s.model ?? chat.model)}</span>}
         <span className={`st ${cls}`} data-testid="status">{stIcon}{txt}{st === "done" && s.durationMs ? ` · ${Math.max(1, Math.round(s.durationMs / 1000))}s` : ""}</span>
         <button type="button" className="ibtn" data-testid="pane-menu" data-pop-trigger aria-label="Menu pane" aria-haspopup="menu"
           onClick={(e) => openMenu(menu(), ...at(e, e.currentTarget.offsetWidth - 240))}>{I.more}</button>
@@ -121,7 +119,7 @@ export function Pane({ chat, profiles, quota, menu, renaming, setRenaming, onCha
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} />
             <div className="cfoot">
-              <label className={`tipw${s.busy ? " lock" : ""}`} data-tip={mTip}>{I.cpu}
+              <label className={`tipw${s.busy ? " lock" : ""}`} data-tip={mTip} data-testid="model-tag">{I.cpu}
                 <select data-testid="model" aria-label="Model" disabled={s.busy} value={curModel} onChange={(e) => setModel(e.target.value)}>
                   {!curModel && <option value="">Mặc định</option>}
                   {MODELS.map((m) => <option key={m} value={m}>{modelName(m)}</option>)}
@@ -134,7 +132,7 @@ export function Pane({ chat, profiles, quota, menu, renaming, setRenaming, onCha
               <span className="grow" />
               {s.busy
                 ? <button type="button" className="send stop" data-testid="stop" aria-label="Dừng (Esc)" title="Dừng (Esc)" onClick={stop}>{I.stop}</button>
-                : <button type="submit" className="send" data-testid="send" aria-label="Gửi (Enter)" title="Gửi (Enter)" disabled={!draft.trim()}>{I.send}</button>}
+                : <button type="submit" className={`send${draft.trim() ? " ready" : ""}`} data-testid="send" aria-label="Gửi (Enter)" title="Gửi (Enter)" disabled={!draft.trim()}>{I.send}</button>}
             </div>
           </div>
           {error && <p className="note err-c">{error}</p>}

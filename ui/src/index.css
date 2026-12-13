@@ -32,7 +32,7 @@
     --color-border: var(--border);
     --color-destructive: var(--destructive);
     --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
+    --color-accent: var(--hover); /* not --accent: that name is the redesign indigo (chat.css) */
     --color-muted-foreground: var(--muted-foreground);
     --color-muted: var(--muted);
     --color-secondary-foreground: var(--secondary-foreground);
@@ -66,7 +66,6 @@
     --secondary: var(--muted);
     --secondary-foreground: var(--fg);
     --muted-foreground: var(--muted-fg);
-    --accent: var(--hover);
     --accent-foreground: var(--fg);
     --destructive: var(--err);
     --chart-1: var(--run);

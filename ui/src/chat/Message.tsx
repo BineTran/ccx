@@ -12,7 +12,16 @@ import { useAcct } from "./prefs"
 type Asst = Extract<Item, { kind: "assistant" }>
 type Tool = Extract<Item, { kind: "tool" }>
 type Perm = Extract<Item, { kind: "permission" }>
-export type Answer = (requestId: string, allow: boolean, always?: boolean) => void
+// o.mode: mode to continue in after approving a plan; o.message: why a plan goes back.
+export type Answer = (requestId: string, allow: boolean, always?: boolean, o?: { mode?: string; message?: string }) => void
+
+// Permission modes, in Claude Code's Shift+Tab order.
+export const MODES = [
+  ["default", "Ask before edits", "Claude asks before each edit and command"],
+  ["acceptEdits", "Auto-accept edits", "File edits run without asking; commands still ask"],
+  ["plan", "Plan mode", "Claude reads and plans only, then asks you to approve the plan"],
+] as const
+export const modeName = (m?: string) => MODES.find((x) => x[0] === m)?.[1] ?? m ?? ""
 
 // Fenced code: header with the file (a diff's "+++ b/…" line) and language; diff lines colored.
 function CodeBlock({ children }: { children?: React.ReactNode }) {
@@ -44,7 +53,7 @@ export const modelName = (m?: string) => {
 function summary(input: unknown): string {
   if (input && typeof input === "object") {
     const o = input as Record<string, unknown>
-    for (const k of ["command", "file_path", "path", "pattern", "url", "query", "description"]) if (typeof o[k] === "string") return o[k] as string
+    for (const k of ["command", "planFilePath", "file_path", "path", "pattern", "url", "query", "description"]) if (typeof o[k] === "string") return o[k] as string
   }
   return JSON.stringify(input)
 }
@@ -79,9 +88,45 @@ function TermCard({ it, live }: { it: Tool; live: boolean }) {
   )
 }
 
+// ExitPlanMode: the plan, then approve (optionally switching to auto-accept edits) or send it back with notes.
+function PlanCard({ it, live, onAnswer }: { it: Perm; live: boolean; onAnswer: Answer }) {
+  const [notes, setNotes] = useState<string | null>(null)
+  const plan = String((it.input as { plan?: unknown })?.plan ?? "")
+  const open = it.answer === undefined && live
+  const [cls, txt] = open ? ["run", "Claude's plan is ready"]
+    : it.answer === undefined ? ["", "Plan not answered: the turn was stopped"]
+    : it.answer ? ["ok", "Plan approved"] : ["warn", "Sent back to keep planning"]
+  return (
+    <div className={`card-s ${cls} plan-card`} data-testid="plan">
+      <div className="h">{I.check}{txt}</div>
+      <div className="md plan-md"><Md text={plan} /></div>
+      {open && notes === null && (
+        <div className="btns">
+          <button type="button" className="btn sm primary" data-testid="plan-accept-edits" onClick={() => onAnswer(it.requestId, true, false, { mode: "acceptEdits" })}>Approve + auto-accept edits</button>
+          <button type="button" className="btn sm" data-testid="plan-approve" onClick={() => onAnswer(it.requestId, true)}>Approve</button>
+          <button type="button" className="btn sm ghost" data-testid="plan-keep" onClick={() => setNotes("")}>Keep planning</button>
+        </div>
+      )}
+      {open && notes !== null && (
+        <form className="plan-notes" onSubmit={(e) => { e.preventDefault(); onAnswer(it.requestId, false, false, { message: notes.trim() || "Keep planning: the plan is not approved yet." }) }}>
+          <textarea autoFocus rows={2} data-testid="plan-notes" aria-label="What to change in the plan" placeholder="What should change in the plan? (optional)" value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } else if (e.key === "Escape") { e.stopPropagation(); setNotes(null) } }} />
+          <div className="btns">
+            <button type="submit" className="btn sm primary" data-testid="plan-send-back">Send back</button>
+            <button type="button" className="btn sm ghost" onClick={() => setNotes(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+    </div>
+  )
+}
+
 function PermCard({ it, live, onAnswer }: { it: Perm; live: boolean; onAnswer: Answer }) {
+  if (it.tool === "ExitPlanMode" && !it.auto) return <PlanCard it={it} live={live} onAnswer={onAnswer} />
   const bash = it.tool === "Bash"
   const cmd = summary(it.input)
+  if (it.auto && it.always === "plan file") return <div className="autoline" data-testid="permission">{I.check}Plan file written · <code>{cut(cmd, 60)}</code></div>
   if (it.auto) return <div className="autoline" data-testid="permission">{I.check}Auto-allowed by rule <code>{it.always ?? it.rule}</code> in this chat</div>
   if (it.answer === undefined && live) return (
     <div className="card-s warn" data-testid="permission">
@@ -139,7 +184,7 @@ export function Messages({ items, busy, profile, model, pinned, onAnswer, onToAu
               p.text ? <div key={`m${i}`} className="md"><Md text={p.text} />{streaming && <span className="caret" />}</div> : null,
             ]
           }
-          if (p.kind === "tool") return <TermCard key={i} it={p} live={live} />
+          if (p.kind === "tool") return p.name === "ExitPlanMode" ? null : <TermCard key={i} it={p} live={live} />
           if (p.kind === "permission") return <PermCard key={i} it={p} live={live} onAnswer={onAnswer} />
           if (p.kind === "end") return <div key={i} className="note" data-testid="msg-end">Stopped as requested. The session is kept; send a message to continue.</div>
           if (p.kind === "notice") return <div key={i} className="note">{p.text}</div>
@@ -149,7 +194,7 @@ export function Messages({ items, busy, profile, model, pinned, onAnswer, onToAu
     )
   }
   items.forEach((it, i) => {
-    const alone = it.kind === "user" || it.kind === "model" || it.kind === "effort" || it.kind === "switch" || it.kind === "warn" || (it.kind === "end" && !it.interrupted)
+    const alone = it.kind === "user" || it.kind === "model" || it.kind === "effort" || it.kind === "mode" || it.kind === "switch" || it.kind === "warn" || (it.kind === "end" && !it.interrupted)
     if (!alone) { if (!block) block = { key: i, parts: [] }; block.parts.push(it); return }
     flush(false)
     out.push(<Line key={i} it={it} pinned={pinned} busy={busy} onToAuto={onToAuto} />)
@@ -164,6 +209,7 @@ function Line({ it, pinned, busy, onToAuto }: { it: Item; pinned?: boolean; busy
     case "user": return <div className="u-row" data-testid="msg-user"><div className="u"><p style={{ whiteSpace: "pre-wrap" }}>{it.text}</p></div></div>
     case "model": return <div className="mdiv" data-testid="msg-model"><span>{I.cpu}Switched to {modelName(it.model)} from this turn · same session</span></div>
     case "effort": return <div className="mdiv" data-testid="msg-effort"><span>{I.cpu}Effort {it.effort ?? "default"} from this turn · same session</span></div>
+    case "mode": return <div className="mdiv" data-testid="msg-mode"><span>{I.cpu}{modeName(it.mode)} from here</span></div>
     case "switch": return (
       <div className="card-s run banner" data-testid="msg-switch">
         <div className="h">{I.swap}{it.reason === "pin" ? "Profile pinned" : "Account switched automatically"}</div>

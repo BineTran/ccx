@@ -12,6 +12,7 @@ export interface ChatMeta {
   sessionId?: string;
   model?: string; // opus | sonnet | haiku; none = CCX_CHAT_MODEL or claude's default
   effort?: string; // low | medium | high | xhigh | max; none = the model's default
+  mode?: string; // plan | acceptEdits; none = default permission mode
   allow?: string[]; // "always allow" rules of this chat, see ruleOf() in chats.ts
   createdAt: string;
   updatedAt: string;

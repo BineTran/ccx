@@ -35,6 +35,7 @@ export interface ChatsOpts {
 
 export const MODELS = ['opus', 'sonnet', 'haiku'];
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+export const MODES = ['default', 'plan', 'acceptEdits'];
 const effortErr = () => new Error(`effort phải là default | ${EFFORTS.join(' | ')}`);
 
 const busyErr = () => Object.assign(new Error('chat đang chạy, dừng lượt này trước'), { status: 409 });
@@ -47,6 +48,23 @@ export function ruleOf(tool: string, input: unknown): string | undefined {
   const cmd = String((input as any)?.command ?? '').trim();
   if (!cmd || /[;&|`<>\n]|\$\(/.test(cmd)) return undefined;
   return 'Bash: ' + cmd.split(/\s+/).slice(0, 2).join(' ');
+}
+
+// In plan mode Claude writes its plan to <config dir>/plans/*.md and asks first; the CLI does not ask, so ccx
+// allows those writes itself. Only Write/Edit whose file resolves inside that folder.
+export function isPlanFile(tool: string, input: unknown, configDir: string): boolean {
+  if (tool !== 'Write' && tool !== 'Edit') return false;
+  const f = (input as any)?.file_path;
+  if (typeof f !== 'string' || !path.isAbsolute(f)) return false;
+  const dir = path.join(configDir, 'plans') + path.sep;
+  return path.resolve(f).startsWith(dir) && f.endsWith('.md');
+}
+
+// ccx's own slash commands, handled before anything reaches claude: /plan [text], /model x, /effort x.
+// Other "/…" text goes to claude as typed (skills, /context, /compact…).
+export function ccxCommand(text: string): { cmd: 'plan' | 'model' | 'effort'; arg: string } | undefined {
+  const m = text.trim().match(/^\/(plan|model|effort)(?:\s+([\s\S]*))?$/);
+  return m ? { cmd: m[1] as 'plan' | 'model' | 'effort', arg: (m[2] ?? '').trim() } : undefined;
 }
 
 export function expandFolder(input: string): string {
@@ -139,7 +157,18 @@ export class Chats {
       this.streamQuota.set(m.profile, { pct, at: Date.now() });
     }
     if (ev.type === 'init' && m) return this.push(chatId, { ...ev, profile: m.profile });
+    // Claude changes mode itself too (an approved plan goes back to default): keep the chat's saved mode in step.
+    if (ev.type === 'mode' && m && (m.mode ?? 'default') !== ev.mode) {
+      if (ev.mode === 'default') delete m.mode;
+      else m.mode = ev.mode;
+      this.save();
+    }
     if (ev.type === 'permission') {
+      const p = m && findProfile(m.profile);
+      if (p && isPlanFile(ev.tool, ev.input, p.dir) && this.liveOf(chatId).proc?.answer(ev.requestId, true)) {
+        this.push(chatId, ev);
+        return this.push(chatId, { type: 'permission_answered', requestId: ev.requestId, allow: true, rule: 'plan file', auto: true });
+      }
       const rule = ruleOf(ev.tool, ev.input);
       this.push(chatId, rule ? { ...ev, rule } : ev);
       if (rule && m?.allow?.includes(rule) && this.liveOf(chatId).proc?.answer(ev.requestId, true))
@@ -164,7 +193,7 @@ export class Chats {
     if (!p) throw new Error(`profile "${m.profile}" không còn tồn tại`);
     // A process stopped for a switch can exit after its successor started; its exit must not clear the successor.
     const proc: ChatProc = new ChatProc({
-      cwd: m.folder, env: claudeEnv(p), resume: m.sessionId, model: m.model ?? this.opts.model, effort: m.effort,
+      cwd: m.folder, env: claudeEnv(p), resume: m.sessionId, model: m.model ?? this.opts.model, effort: m.effort, mode: m.mode,
       onEvent: (e) => { if (e.type !== 'exit' || !l.proc || l.proc === proc) this.onEvent(m.id, e); },
     });
     l.proc = proc;
@@ -221,6 +250,18 @@ export class Chats {
     else delete m.effort;
     this.save();
     this.push(id, { type: 'effort', effort: v ?? null });
+  }
+
+  // Permission mode: saved on the chat (next spawn uses it) and sent to a running process at once, even mid-turn.
+  setMode(id: string, mode: unknown): void {
+    const m = this.meta(id);
+    const v = String(mode ?? '');
+    if (!MODES.includes(v)) throw new Error(`mode phải là ${MODES.join(' | ')}`);
+    if (v === 'default') delete m.mode;
+    else m.mode = v;
+    this.save();
+    this.live.get(id)?.proc?.setMode(v);
+    this.push(id, { type: 'mode', mode: v });
   }
 
   // "auto" = unpin; a profile name pins the chat to it (moving there now, same session).
@@ -311,6 +352,16 @@ export class Chats {
 
   send(id: string, text: string): void {
     if (!text.trim()) throw new Error('tin nhắn trống');
+    const c = ccxCommand(text);
+    if (c?.cmd === 'plan') {
+      this.setMode(id, c.arg || this.meta(id).mode !== 'plan' ? 'plan' : 'default'); // bare /plan toggles
+      if (!c.arg) return;
+      text = c.arg;
+    } else if (c) {
+      const cur = c.cmd === 'model' ? this.meta(id).model : this.meta(id).effort;
+      if (!c.arg) return this.push(id, { type: 'notice', text: `/${c.cmd} ${cur ?? 'default'} · options: ${(c.cmd === 'model' ? MODELS : ['default', ...EFFORTS]).join(', ')}` });
+      return c.cmd === 'model' ? this.setModel(id, c.arg) : this.setEffort(id, c.arg);
+    }
     const m = this.meta(id);
     const proc = this.ensureProc(m);
     if (!m.title) m.title = text.trim().replace(/\s+/g, ' ').slice(0, 60);
@@ -326,9 +377,13 @@ export class Chats {
     this.live.get(id)?.proc?.interrupt();
   }
 
-  answer(id: string, requestId: string, allow: boolean, always = false): boolean {
+  // ExitPlanMode: mode = the mode to continue in after approving; message = feedback when the plan is sent back.
+  answer(id: string, requestId: string, allow: boolean, always = false, o: { mode?: unknown; message?: unknown } = {}): boolean {
     const m = this.meta(id);
-    const ok = !!this.live.get(id)?.proc?.answer(requestId, allow);
+    const mode = o.mode === undefined || o.mode === null ? undefined : String(o.mode);
+    if (mode !== undefined && !MODES.includes(mode)) throw new Error(`mode phải là ${MODES.join(' | ')}`);
+    const message = typeof o.message === 'string' && o.message.trim() ? o.message.trim().slice(0, 4000) : undefined;
+    const ok = !!this.live.get(id)?.proc?.answer(requestId, allow, { mode: allow ? mode : undefined, message });
     if (!ok) return false;
     // "Always allow" saves the rule the permission event carried; later matching requests are answered by onEvent.
     const req = this.liveOf(id).events.find((e) => e.type === 'permission' && e.requestId === requestId);
@@ -375,7 +430,7 @@ export class Chats {
   }
 
   api: Api = async (req, res) => {
-    const m = req.path.match(/^\/api\/chats\/([\w-]+)(?:\/(messages|interrupt|permission|open|unpin|model|effort|profile|title))?$/);
+    const m = req.path.match(/^\/api\/chats\/([\w-]+)(?:\/(messages|interrupt|permission|open|unpin|model|effort|mode|profile|title))?$/);
     if (req.method === 'GET' && req.path === '/api/state') return json(res, 200, this.state());
     if (req.method === 'GET' && req.path === '/api/usage') {
       const list = await this.usage();
@@ -406,12 +461,13 @@ export class Chats {
       if (req.method === 'POST' && action === 'unpin') return (this.unpin(id), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'model') return (this.setModel(id, req.body?.model), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'effort') return (this.setEffort(id, req.body?.effort), json(res, 200, { ok: true }));
+      if (req.method === 'POST' && action === 'mode') return (this.setMode(id, req.body?.mode), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'profile') return (this.setProfile(id, req.body?.profile), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'title') return json(res, 200, { title: this.setTitle(id, req.body?.title) });
       if (req.method === 'POST' && action === 'open') return (this.open(id), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'interrupt') return (this.interrupt(id), json(res, 202, { ok: true }));
       if (req.method === 'POST' && action === 'permission') {
-        const ok = this.answer(id, String(req.body?.requestId), req.body?.allow === true, req.body?.always === true);
+        const ok = this.answer(id, String(req.body?.requestId), req.body?.allow === true, req.body?.always === true, { mode: req.body?.mode, message: req.body?.message });
         return json(res, ok ? 200 : 409, { ok });
       }
       if (req.method === 'DELETE' && !action) return (this.close(id), json(res, 200, { ok: true }));

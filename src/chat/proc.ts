@@ -11,18 +11,19 @@ export interface ProcOpts {
   resume?: string;
   model?: string;
   effort?: string;
+  mode?: string; // --permission-mode; none = default
   bin?: string;
   onEvent: (e: ChatEvent) => void;
 }
 
-export function claudeArgs(o: { resume?: string; model?: string; effort?: string }): string[] {
+export function claudeArgs(o: { resume?: string; model?: string; effort?: string; mode?: string }): string[] {
   return [
     '-p',
     '--input-format', 'stream-json',
     '--output-format', 'stream-json',
     '--include-partial-messages',
     '--verbose',
-    '--permission-mode', 'default',
+    '--permission-mode', o.mode ?? 'default',
     '--permission-prompts', 'host',
     '--permission-prompt-tool', 'stdio',
     ...(o.model ? ['--model', o.model] : []),
@@ -79,17 +80,25 @@ export class ChatProc {
     this.write({ type: 'control_request', request_id: `int-${++this.seq}`, request: { subtype: 'interrupt' } });
   }
 
+  // Permission mode of the running process, no restart (plan / acceptEdits / default).
+  setMode(mode: string): void {
+    this.write({ type: 'control_request', request_id: `mode-${++this.seq}`, request: { subtype: 'set_permission_mode', mode } });
+  }
+
   // false when the request is unknown (already answered, or from an earlier process).
-  answer(requestId: string, allow: boolean): boolean {
+  // mode: with allow, the session continues in that permission mode (ExitPlanMode "approve + auto-accept edits").
+  // message: with deny, what Claude reads (ExitPlanMode "keep planning" feedback).
+  answer(requestId: string, allow: boolean, o: { mode?: string; message?: string } = {}): boolean {
     if (!this.pending.has(requestId)) return false;
     const input = this.pending.get(requestId);
     this.pending.delete(requestId);
+    const ok = { behavior: 'allow', updatedInput: input, ...(o.mode ? { updatedPermissions: [{ type: 'setMode', mode: o.mode, destination: 'session' }] } : {}) };
     this.write({
       type: 'control_response',
       response: {
         subtype: 'success',
         request_id: requestId,
-        response: allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'Người dùng từ chối trong ccx chat' },
+        response: allow ? ok : { behavior: 'deny', message: o.message || 'Người dùng từ chối trong ccx chat' },
       },
     });
     return true;

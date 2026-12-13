@@ -299,3 +299,107 @@ test('history: a local slash command shows as the typed command and its output',
   assert.equal(slashCommand('<command-message>hrf-review</command-message>\n<command-name>/hrf-review</command-name>\n<command-args>--plan x</command-args>'), '/hrf-review --plan x');
   assert.equal(slashCommand('<local-command-caveat>x</local-command-caveat>'), undefined);
 });
+
+test('ccxCommand + isPlanFile: only /plan /model /effort are ccx commands; only .md under <config>/plans is a plan file', async () => {
+  const { ccxCommand, isPlanFile } = await import('../src/chat/chats.ts');
+  assert.deepEqual(ccxCommand('/plan'), { cmd: 'plan', arg: '' });
+  assert.deepEqual(ccxCommand('  /plan add a login page\nwith tests '), { cmd: 'plan', arg: 'add a login page\nwith tests' });
+  assert.deepEqual(ccxCommand('/model sonnet'), { cmd: 'model', arg: 'sonnet' });
+  assert.equal(ccxCommand('/planner'), undefined);
+  assert.equal(ccxCommand('/context'), undefined);
+  assert.equal(ccxCommand('please /plan this'), undefined);
+  const dir = '/u/.ccx/profiles/b';
+  assert.equal(isPlanFile('Write', { file_path: `${dir}/plans/p.md` }, dir), true);
+  assert.equal(isPlanFile('Edit', { file_path: `${dir}/plans/p.md` }, dir), true);
+  assert.equal(isPlanFile('Write', { file_path: `${dir}/plans/../settings.json` }, dir), false);
+  assert.equal(isPlanFile('Write', { file_path: `${dir}/plans/p.sh` }, dir), false);
+  assert.equal(isPlanFile('Write', { file_path: `${dir}/plansx/p.md` }, dir), false);
+  assert.equal(isPlanFile('Bash', { command: `echo > ${dir}/plans/p.md` }, dir), false);
+  assert.equal(isPlanFile('Write', { file_path: 'plans/p.md' }, dir), false);
+});
+
+test('plan mode: /plan toggles and reaches a live process, saved for the next spawn, ExitPlanMode approve / keep planning, plan file auto-allowed', async () => {
+  const { saveRegistry } = await import('../src/profiles.ts');
+  saveRegistry({ profiles: { b: { service: null, createdAt: '2026-01-01' } as any } });
+  const chats = new Chats();
+  const s = sink();
+  chats.subscribe(s.res);
+  const m = await chats.create({ folder: home, profile: 'b' });
+  const modes = () => s.evs(m.id).filter((e) => e.type === 'mode').map((e: any) => e.mode);
+  chats.send(m.id, 'mode?');
+  await waitFor(() => s.evs(m.id).some((e) => e.type === 'result'));
+  assert.ok(text(s.evs(m.id)).includes('[mode=default]'));
+
+  // bare /plan: no message to claude, mode switched live (claude confirms with a status event)
+  chats.send(m.id, '/plan');
+  assert.equal(readChats().find((c) => c.id === m.id)?.mode, 'plan');
+  await waitFor(() => modes().filter((x) => x === 'plan').length === 2);
+  chats.send(m.id, 'mode? again');
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'result').length === 2);
+  assert.ok(text(s.evs(m.id)).includes('[mode=plan]'));
+  assert.deepEqual(s.evs(m.id).filter((e) => e.type === 'user').map((e: any) => e.text), ['mode?', 'mode? again'], '/plan itself is not sent to claude');
+
+  // the plan file write is answered by ccx; another file still asks
+  chats.send(m.id, 'planwrite');
+  await waitFor(() => s.evs(m.id).some((e) => e.type === 'permission_answered'));
+  const ans = s.evs(m.id).find((e) => e.type === 'permission_answered') as any;
+  assert.deepEqual([ans.allow, ans.auto, ans.rule], [true, true, 'plan file']);
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'result').length === 3);
+
+  // keep planning: deny with feedback, mode stays plan
+  chats.send(m.id, 'exitplan');
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'permission').length === 2);
+  let req = (s.evs(m.id).filter((e) => e.type === 'permission').at(-1) as any);
+  assert.deepEqual([req.tool, req.input.plan.startsWith('# Plan')], ['ExitPlanMode', true]);
+  assert.throws(() => chats.answer(m.id, req.requestId, true, false, { mode: 'yolo' }), /mode phải là/);
+  chats.answer(m.id, req.requestId, false, false, { message: 'also handle errors' });
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'result').length === 4);
+  assert.ok(text(s.evs(m.id)).endsWith('revising: also handle errors'));
+  assert.equal(readChats().find((c) => c.id === m.id)?.mode, 'plan');
+
+  // approve + auto-accept edits: claude reports the new mode, ccx saves it
+  chats.send(m.id, 'exitplan');
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'permission').length === 3);
+  req = s.evs(m.id).filter((e) => e.type === 'permission').at(-1) as any;
+  chats.answer(m.id, req.requestId, true, false, { mode: 'acceptEdits' });
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'result').length === 5);
+  assert.ok(text(s.evs(m.id)).endsWith('approved, now acceptEdits'));
+  assert.equal(modes().at(-1), 'acceptEdits');
+  assert.equal(readChats().find((c) => c.id === m.id)?.mode, 'acceptEdits');
+
+  // plain approve: claude goes back to default by itself → saved mode cleared
+  chats.setMode(m.id, 'plan');
+  chats.send(m.id, 'exitplan');
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'permission').length === 4);
+  req = s.evs(m.id).filter((e) => e.type === 'permission').at(-1) as any;
+  chats.answer(m.id, req.requestId, true);
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'result').length === 6);
+  assert.equal(readChats().find((c) => c.id === m.id)?.mode, undefined);
+
+  // next spawn starts in the saved mode; /plan <text> sets plan and sends the text
+  assert.throws(() => chats.setMode(m.id, 'bypassPermissions'), /mode phải là/);
+  chats.shutdown();
+  const chats2 = new Chats();
+  const s2 = sink();
+  chats2.subscribe(s2.res);
+  chats2.send(m.id, '/plan mode? third');
+  await waitFor(() => s2.evs(m.id).some((e) => e.type === 'result'));
+  const init = s2.evs(m.id).find((e) => e.type === 'init') as any;
+  assert.ok(text(s2.evs(m.id)).includes('[mode=plan] mode? third'));
+  assert.equal(init.sessionId, 'sess-1');
+  chats2.shutdown();
+});
+
+test('/model and /effort typed in the composer change the chat; bare shows the options', async () => {
+  const chats = new Chats();
+  const s = sink();
+  chats.subscribe(s.res);
+  const m = await chats.create({ folder: home, profile: 'main' });
+  chats.send(m.id, '/model sonnet');
+  chats.send(m.id, '/effort high');
+  assert.deepEqual([readChats().find((c) => c.id === m.id)?.model, readChats().find((c) => c.id === m.id)?.effort], ['sonnet', 'high']);
+  chats.send(m.id, '/effort');
+  assert.match((s.evs(m.id).at(-1) as any).text, /^\/effort high · options: default, low/);
+  assert.throws(() => chats.send(m.id, '/model gpt'), /model phải là/);
+  chats.shutdown();
+});

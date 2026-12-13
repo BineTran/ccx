@@ -15,6 +15,7 @@ export type ChatEvent =
   | { type: 'switch'; from: string; to: string; pct?: number; reason?: 'threshold' | 'pin' } // ccx: chat continues on another account
   | { type: 'effort'; effort: string | null } // ccx: next turn runs with this --effort (null = model default)
   | { type: 'model'; model: string } // ccx: next turn runs on this model, same session
+  | { type: 'mode'; mode: string } // permission mode now in force: default | plan | acceptEdits (claude's status/init, or ccx)
   | { type: 'quota_warn'; profile: string; pct: number; noTarget?: boolean } // ccx: at threshold, not moved
   | { type: 'notice'; text: string }
   | { type: 'status'; busy: boolean }
@@ -30,7 +31,9 @@ export function normalize(e: any): ChatEvent[] {
   if (!e || typeof e !== 'object') return [];
   switch (e.type) {
     case 'system':
-      if (e.subtype === 'init' && e.session_id) return [{ type: 'init', sessionId: e.session_id, model: e.model, cwd: e.cwd }];
+      if (e.subtype === 'init' && e.session_id)
+        return [{ type: 'init', sessionId: e.session_id, model: e.model, cwd: e.cwd }, ...(e.permissionMode ? [{ type: 'mode' as const, mode: e.permissionMode }] : [])];
+      if (e.subtype === 'status' && typeof e.permissionMode === 'string') return [{ type: 'mode', mode: e.permissionMode }];
       if (e.subtype === 'informational' && typeof e.content === 'string') return [{ type: 'notice', text: e.content }];
       return [];
     case 'stream_event': {

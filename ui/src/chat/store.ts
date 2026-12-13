@@ -11,6 +11,7 @@ export type Item =
   | { kind: "switch"; from: string; to: string; pct?: number; reason?: "threshold" | "pin" }
   | { kind: "model"; model: string }
   | { kind: "effort"; effort: string | null }
+  | { kind: "mode"; mode: string; from: string }
   | { kind: "warn"; profile: string; pct: number; noTarget?: boolean }
 
 export interface PaneState {
@@ -22,6 +23,7 @@ export interface PaneState {
   done?: boolean // last turn finished without error
   durationMs?: number // of the last finished turn
   quota?: { fiveHour?: number; sevenDay?: number }
+  mode?: string // permission mode last reported (claude init/status or ccx); none yet = the chat's saved mode
 }
 
 const EMPTY: PaneState = { items: [], busy: false }
@@ -62,6 +64,13 @@ export function reduce(s: PaneState, e: ChatEvent, now?: number): PaneState {
     case "effort": {
       if (last?.kind === "effort") return { ...s, items: replaceLast({ kind: "effort", effort: e.effort }) }
       return { ...s, items: [...items, { kind: "effort", effort: e.effort }] }
+    }
+    case "mode": {
+      // ccx and claude both report a change: draw one divider, and none for the mode a process starts in.
+      // Several changes in a row (Shift+Tab cycling) keep one divider; back where it started, none.
+      if ((s.mode ?? "default") === e.mode || items.length === 0) return { ...s, mode: e.mode }
+      if (last?.kind === "mode") return { ...s, mode: e.mode, items: e.mode === last.from ? items.slice(0, -1) : replaceLast({ ...last, mode: e.mode }) }
+      return { ...s, mode: e.mode, items: [...items, { kind: "mode", mode: e.mode, from: s.mode ?? "default" }] }
     }
     case "quota_warn": return { ...s, items: [...items, { kind: "warn", profile: e.profile, pct: e.pct, noTarget: e.noTarget }] }
     case "quota": return { ...s, quota: { fiveHour: e.fiveHour, sevenDay: e.sevenDay } }

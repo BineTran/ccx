@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { post } from "@/lib/api"
 import { I } from "./icons"
-import { Messages, modelName } from "./Message"
+import { Messages, MODES, modeName, modelName, type Answer } from "./Message"
 import { useOverlay, type MenuRow } from "./overlay"
 import { AccountPill, accountRows, accountView, EffortPick, ProfileChip, type Quota } from "./account"
 import { drafts, useAcct } from "./prefs"
@@ -52,7 +52,11 @@ export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, s
     run(post(`/api/chats/${chat.id}/messages`, { text }))
   }
   const stop = () => run(post(`/api/chats/${chat.id}/interrupt`))
-  const answer = (requestId: string, allow: boolean, always?: boolean) => run(post(`/api/chats/${chat.id}/permission`, { requestId, allow, always }))
+  const answer: Answer = (requestId, allow, always, o) => run(post(`/api/chats/${chat.id}/permission`, { requestId, allow, always, ...o }))
+  const mode = s.mode ?? chat.mode ?? "default"
+  // Works mid-turn too: a running claude switches at once.
+  const setMode = (m: string) => { if (m !== mode) run(post(`/api/chats/${chat.id}/mode`, { mode: m }).then(onChanged)) }
+  const cycleMode = () => setMode(MODES[(MODES.findIndex((x) => x[0] === mode) + 1) % MODES.length][0])
   const setProfile = (profile: string) => {
     if (profile === (chat.pinned ? chat.profile : "auto")) return
     run(post(`/api/chats/${chat.id}/profile`, { profile }).then(() => {
@@ -95,6 +99,7 @@ export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, s
             : <b onDoubleClick={() => setRenaming(true)} title="Double-click to rename">{chat.title}</b>}
           <span className="path-pill" title={chat.folder}>{I.folder}<span>{short(chat.folder)}</span></span>
         </div>
+        {mode !== "default" && <span className={`mode-badge ${mode}`} data-testid="mode-badge" title={MODES.find((x) => x[0] === mode)?.[2]}>{modeName(mode)}</span>}
         <AccountPill v={v} testid="profile-chip" onClick={(e) => openMenu(profMenu(), ...at(e, e.currentTarget.offsetWidth - 248))} />
         <span className={`st ${cls}`} data-testid="status">{stIcon}{txt}{st === "done" && s.durationMs ? ` · ${Math.max(1, Math.round(s.durationMs / 1000))}s` : ""}</span>
         <button type="button" className="ibtn" data-testid="pane-menu" data-pop-trigger aria-label="Pane menu" aria-haspopup="menu"
@@ -113,7 +118,10 @@ export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, s
             <textarea data-testid="composer" rows={2} aria-label="Message" value={draft}
               placeholder={s.busy ? "Running… type ahead, send when done" : "Continue conversation… Enter to send, Shift+Enter for new line"}
               onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} />
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() }
+                else if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); cycleMode() }
+              }} />
             <div className="cfoot">
               <label className={`tipw${s.busy ? " lock" : ""}`} data-tip={mTip} data-testid="model-tag">{I.cpu}
                 <select data-testid="model" aria-label="Model" disabled={s.busy} value={curModel} onChange={(e) => setModel(e.target.value)}>
@@ -122,6 +130,11 @@ export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, s
                 </select>
               </label>
               <EffortPick value={chat.effort} disabled={s.busy} onPick={setEffort} />
+              <button type="button" className={`effort-btn mode-btn ${mode}`} data-testid="mode" data-pop-trigger aria-haspopup="menu" title="Permission mode (Shift+Tab in the message box cycles)"
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  openMenu([{ header: "Permission mode · Shift+Tab" }, ...MODES.map(([m, l, d]): MenuRow => ({ label: l, checked: m === mode, testid: "mode-opt", extra: <span className="desc">{d}</span>, onSelect: () => setMode(m) }))], r.left, r.top - 8 - 200)
+                }}>{modeName(mode)}{I.down}</button>
               <label className="tipw lock" data-tip={fTip}>{I.folder}
                 <select aria-label="Folder" disabled value={chat.folder}><option value={chat.folder}>{base(chat.folder)}</option></select>
               </label>

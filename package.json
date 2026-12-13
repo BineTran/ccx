@@ -1,0 +1,44 @@
+{
+  "name": "claude-tabs",
+  "version": "0.4.0",
+  "description": "Many Claude Code accounts on one Mac: one CLAUDE_CONFIG_DIR profile per account, shared memory, usage of every account, per-tab switching.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "claude",
+    "claude-code",
+    "multi-account",
+    "usage",
+    "accounts",
+    "profiles",
+    "vscode",
+    "cli"
+  ],
+  "bin": {
+    "ccx": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "shell",
+    "swiftbar",
+    "README.md",
+    "README.vi.md",
+    "LICENSE"
+  ],
+  "os": [
+    "darwin"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.js",
+    "prepack": "npm run build",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

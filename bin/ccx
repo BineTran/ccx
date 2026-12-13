@@ -1,0 +1,12 @@
+#!/bin/sh
+# Resolve the real location (npm link installs a symlink) and run the TypeScript entry directly.
+self="$0"
+while [ -L "$self" ]; do
+  target="$(readlink "$self")"
+  case "$target" in
+    /*) self="$target" ;;
+    *) self="$(dirname "$self")/$target" ;;
+  esac
+done
+root="$(cd "$(dirname "$self")/.." && pwd)"
+CCX_SELF="$0" exec node --no-warnings "$root/src/cli.ts" "$@"

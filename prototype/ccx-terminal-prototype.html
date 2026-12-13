@@ -1,0 +1,808 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ccx terminal prototype</title>
+<style>
+  :root {
+    --page-bg: #f4f4f5; --page-fg: #18181b; --muted: #71717a; --line: #e4e4e7;
+    --side-bg: #ffffff; --side-active: #eef2ff; --side-active-fg: #3730a3;
+    --banner-bg: #fef3c7; --banner-fg: #78350f; --banner-line: #f59e0b;
+    --note-bg: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --page-bg: #0f0f12; --page-fg: #e4e4e7; --muted: #a1a1aa; --line: #27272a;
+      --side-bg: #17171b; --side-active: #1e1b4b; --side-active-fg: #c7d2fe;
+      --banner-bg: #422006; --banner-fg: #fde68a; --banner-line: #b45309;
+      --note-bg: #17171b;
+    }
+  }
+  :root[data-theme="dark"] {
+    --page-bg: #0f0f12; --page-fg: #e4e4e7; --muted: #a1a1aa; --line: #27272a;
+    --side-bg: #17171b; --side-active: #1e1b4b; --side-active-fg: #c7d2fe;
+    --banner-bg: #422006; --banner-fg: #fde68a; --banner-line: #b45309;
+    --note-bg: #17171b;
+  }
+
+  /* terminal palettes (macOS Terminal-like) */
+  .term.dark  { --t-bg:#1e1e1e; --t-fg:#d4d4d4; --t-dim:#7c7c7c; --t-bar:#2d2d2d; --t-tab:#3a3a3a; --t-tab-on:#1e1e1e; --t-tab-fg:#bdbdbd;
+                --g:#4ec9b0; --y:#e5c07b; --r:#f47174; --c:#61afef; --m:#c678dd; --b:#ffffff; --sel:#264f78; }
+  .term.light { --t-bg:#ffffff; --t-fg:#1f2328; --t-dim:#8b949e; --t-bar:#e8e8e8; --t-tab:#d6d6d6; --t-tab-on:#ffffff; --t-tab-fg:#444;
+                --g:#1a7f37; --y:#9a6700; --r:#cf222e; --c:#0969da; --m:#8250df; --b:#000000; --sel:#ddf4ff; }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--page-bg); color: var(--page-fg); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+
+  .banner { background: var(--banner-bg); color: var(--banner-fg); border-bottom: 2px solid var(--banner-line); padding: 10px 16px; font-size: 13px; }
+  .banner b { letter-spacing: .04em; }
+
+  .layout { display: grid; grid-template-columns: 290px 1fr; min-height: calc(100vh - 44px); }
+  aside { background: var(--side-bg); border-right: 1px solid var(--line); padding: 14px 0; overflow-y: auto; max-height: calc(100vh - 44px); position: sticky; top: 0; }
+  aside h1 { font-size: 15px; margin: 0 16px 4px; }
+  aside .sub { color: var(--muted); font-size: 12px; margin: 0 16px 12px; }
+  .grp { margin: 10px 0 2px; padding: 0 16px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .case { display: block; width: 100%; text-align: left; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; padding: 5px 16px 5px 26px; cursor: pointer; }
+  .case:hover { background: var(--side-active); }
+  .case.on { background: var(--side-active); color: var(--side-active-fg); font-weight: 600; box-shadow: inset 3px 0 0 var(--side-active-fg); }
+
+  main { padding: 18px 22px 40px; min-width: 0; }
+  .head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .head h2 { margin: 0; font-size: 18px; }
+  .tools { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tools button { border: 1px solid var(--line); background: var(--side-bg); color: inherit; border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .tools button.on { border-color: var(--side-active-fg); color: var(--side-active-fg); }
+  .note { background: var(--note-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
+  .note p { margin: 0 0 4px; }
+  .note p:last-child { margin: 0; }
+  .tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 4px; background: var(--banner-bg); color: var(--banner-fg); border: 1px solid var(--banner-line); margin-right: 4px; }
+
+  .term { border-radius: 10px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.25); background: var(--t-bg); color: var(--t-fg); }
+  .titlebar { background: var(--t-bar); display: flex; align-items: center; gap: 8px; padding: 8px 10px 0; }
+  .lights { display: flex; gap: 6px; padding-bottom: 8px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #ff5f57; } .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+  .tabs { display: flex; gap: 2px; overflow-x: auto; flex: 1; }
+  .tab { background: var(--t-tab); color: var(--t-tab-fg); border: 0; border-radius: 6px 6px 0 0; padding: 6px 14px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; white-space: nowrap; }
+  .tab.on { background: var(--t-tab-on); color: var(--t-fg); }
+  .tab .n { opacity: .55; margin-right: 6px; }
+  .screen { padding: 12px 14px 18px; min-height: 380px; font: 13px/1.45 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; overflow-x: auto; }
+  .ln { display: flex; justify-content: space-between; gap: 24px; }
+  .ln .rp { color: var(--t-dim); }
+  .ps { color: var(--g); }
+  .cur { display: inline-block; width: .6em; background: var(--t-fg); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .g{color:var(--g)} .y{color:var(--y)} .r{color:var(--r)} .c{color:var(--c)} .m{color:var(--m)} .d{color:var(--t-dim)} .b{color:var(--b);font-weight:700}
+  .inv { background: var(--r); color: var(--t-bg); padding: 0 4px; }
+
+  /* menubar mock */
+  .desk { border-radius: 10px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.25); background: linear-gradient(135deg, #5b6cc9, #a465b8 55%, #e08a6b); min-height: 520px; position: relative; }
+  .mbar { height: 28px; background: rgba(30,30,34,.55); backdrop-filter: blur(12px); color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 13px; }
+  .mbar .left b { margin-right: 14px; }
+  .mbar .left span { margin-right: 14px; opacity: .9; }
+  .mbar .right { display: flex; gap: 14px; align-items: center; }
+  .mitem { padding: 1px 8px; border-radius: 4px; cursor: pointer; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .mitem.open { background: rgba(255,255,255,.25); }
+  .mitem.hot { color: #ffb4b4; }
+  .menu { position: absolute; top: 30px; right: 120px; width: 430px; max-width: calc(100% - 24px); background: rgba(246,246,248,.96); color: #1d1d1f; border-radius: 8px; box-shadow: 0 12px 40px rgba(0,0,0,.35); padding: 5px; font-size: 13px; }
+  .menu .it { padding: 4px 10px 4px 24px; border-radius: 4px; position: relative; cursor: default; white-space: pre; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .menu .it.txt { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 13px; }
+  .menu .it.click { cursor: pointer; }
+  .menu .it.click:hover { background: #0a64d8; color: #fff; }
+  .menu .it.click:hover .mg, .menu .it.click:hover .mr, .menu .it.click:hover .my, .menu .it.click:hover .mm { color: #fff; }
+  .menu .it .chk { position: absolute; left: 8px; }
+  .menu .hd { color: #86868b; font-size: 12px; padding: 4px 10px; font-family: -apple-system, sans-serif; }
+  .menu hr { border: 0; border-top: 1px solid #d2d2d7; margin: 5px 8px; }
+  .menu .sub::after { content: "▸"; position: absolute; right: 10px; }
+  .mg{color:#1a7f37} .my{color:#9a6700} .mr{color:#cf222e} .mm{color:#86868b}
+  .toast { position: absolute; left: 16px; bottom: 16px; background: rgba(30,30,34,.85); color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 12px; font-family: ui-monospace, Menlo, monospace; white-space: pre; }
+
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; }
+    aside { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); }
+    main { padding: 14px 16px 30px; }
+    .screen { font-size: 11.5px; }
+  }
+</style>
+</head>
+<body>
+<div class="banner"><b>PROTOTYPE</b> — mọi email, số %, giờ reset và session trong trang này là <b>dữ liệu giả lập</b>. Chưa có lệnh <code>ccx</code> thật nào; trang chỉ mô phỏng output terminal để review UI.</div>
+<div class="layout">
+  <aside id="side">
+    <h1>ccx — UI terminal</h1>
+    <div class="sub">Chọn case bên dưới · 3 account giả: main (Pro), work (Max 5x), team (Team)</div>
+  </aside>
+  <main>
+    <div class="head">
+      <h2 id="title"></h2>
+      <div class="tools">
+        <button id="replay">↻ Phát lại</button>
+        <button id="anim" class="on">Gõ từng lệnh</button>
+        <button id="theme">Terminal sáng</button>
+      </div>
+    </div>
+    <div class="note" id="note"></div>
+    <div id="stage"></div>
+  </main>
+</div>
+
+<script>
+// ---------- helpers (prototype only) ----------
+const W = (cls) => (s) => `<span class="${cls}">${s}</span>`;
+const g = W('g'), y = W('y'), r = W('r'), c = W('c'), m = W('m'), d = W('d'), b = W('b');
+const strip = (s) => s.replace(/<[^>]+>/g, '');
+const pad = (s, n) => s + ' '.repeat(Math.max(0, n - strip(s).length));
+const lpad = (s, n) => ' '.repeat(Math.max(0, n - strip(s).length)) + s;
+const lvl = (p) => (p >= 85 ? r : p >= 60 ? y : g);
+function bar(p, w = 10) {
+  const full = Math.round((p / 100) * w);
+  return lvl(p)('█'.repeat(full)) + d('░'.repeat(w - full));
+}
+const pct = (p) => lvl(p)(lpad(p + '%', 4));
+function box(lines, width) {
+  const top = d('╭' + '─'.repeat(width + 2) + '╮');
+  const bot = d('╰' + '─'.repeat(width + 2) + '╯');
+  return [top, ...lines.map((l) => d('│ ') + pad(l, width) + d(' │')), bot].join('\n');
+}
+const hr = (n = 64) => d('─'.repeat(n));
+
+// line kinds: ['$', cmd, rprompt] command · ['o', html] output · ['spin', label, done] spinner · ['wait'] idle prompt
+const $ = (cmd, rp = '') => ['$', cmd, rp];
+const o = (...lines) => ['o', lines.join('\n')];
+const spin = (label, done) => ['spin', label, done];
+
+const PS = (cwd = '~/work/sub-repo') => `<span class="ps">you@mac</span> ${c(cwd)} % `;
+
+// ---------- shared fake fragments ----------
+const LEGEND = d('★ mặc định (ccx use)   ● profile của tab này (cx)');
+
+function usageTable(rows) {
+  const head = d('  ' + pad('', 7) + pad('', 9) + pad('5 GIỜ', 28) + pad('7 NGÀY', 30) + 'OPUS 7D');
+  return [head, ...rows].join('\n');
+}
+function urow(mark, name, plan, h5, r5, h7, r7, opus) {
+  const op = opus == null ? d('  —') : bar(opus, 4) + ' ' + pct(opus);
+  return mark + ' ' + pad(b(name), 7) + pad(d(plan), 9) + bar(h5) + ' ' + pct(h5) + d('  ↻ ' + pad(r5, 7)) + '  ' + bar(h7) + ' ' + pct(h7) + d('  ↻ ' + pad(r7, 9)) + '  ' + op;
+}
+const ROW_MAIN = urow(y('★'), 'main', 'pro', 78, '14:20', 22, 'T4 29/10', null);
+const ROW_WORK = urow(c('●'), 'work', 'max 5x', 12, '16:05', 40, 'CN 26/10', 18);
+const ROW_TEAM = urow(' ', 'team', 'team', 5, '18:40', 96, 'T6 24/10', null);
+const RUNNING = d('Đang chạy: ') + 'main ×1 ' + d('(tab 1)') + d(' · ') + 'work ×2 ' + d('(tab 2, tab 4)');
+const UPDATED = d('Cập nhật 23:41:05 · cache 60s');
+
+function claudeWelcome(email, plan, cfg) {
+  return box([
+    m('✻') + ' ' + b('Welcome to Claude Code!'),
+    '',
+    d('  /help for help, /status for your current setup'),
+    '',
+    d('  cwd: ~/work/sub-repo'),
+  ], 48) + '\n\n' +
+  '<span class="d">></span> /status\n' +
+  d('  Account   ') + email + d(' (' + plan + ')') + '\n' +
+  d('  Config    ') + cfg + '\n' +
+  d('  Memory    ') + '~/.claude/projects/-Users-you-work-sub-repo/memory ' + g('(chung)');
+}
+function statusPane(label, line) {
+  return d('# ' + label) + '\n' +
+    hr(72) + '\n' +
+    b('>') + ' <span class="cur">&nbsp;</span>\n' +
+    hr(72) + '\n' +
+    '  ' + line + '\n' +
+    d('  ⏵⏵ accept edits on (shift+tab to cycle)');
+}
+
+// ---------- cases ----------
+const CASES = [
+  // 1. Profiles
+  { group: 'Profiles', id: 'list', title: 'ccx list — 3 account',
+    note: ['Liệt kê mọi profile. <b>★</b> = mặc định toàn máy (<code>ccx use</code>), <b>●</b> = profile tab hiện tại đang ghim (<code>cx</code>).',
+           'Không gọi mạng: email lấy từ <code>.claude.json</code> của profile, plan và hạn token lấy từ Keychain.'],
+    tabs: [{ title: 'claude:work', rp: 'work', lines: [
+      $('ccx list', 'work'),
+      o('  ' + d(pad('PROFILE', 9) + pad('ACCOUNT', 27) + pad('PLAN', 8) + 'LOGIN'),
+        y('★') + ' ' + pad(b('main'), 9) + pad('you.main@example.com', 27) + pad('pro', 8) + g('ok') + d(' · token còn 7 giờ'),
+        c('●') + ' ' + pad(b('work'), 9) + pad('you.work@example.com', 27) + pad('max 5x', 8) + g('ok') + d(' · token còn 3 giờ'),
+        '  ' + pad(b('team'), 9) + pad('you@acme.example', 27) + pad('team', 8) + y('stale') + d(' · token hết hạn 2 giờ trước'),
+        '',
+        LEGEND,
+        d('Desktop app (Code tab): you.main@example.com = main · đổi account trong app')),
+      ['wait'],
+    ]}]},
+  { group: 'Profiles', id: 'list-empty', title: 'ccx list — mới cài, chỉ có main',
+    note: ['Lần đầu chạy: <code>main</code> chính là <code>~/.claude</code> đang có, không bị đổi gì.'],
+    tabs: [{ title: 'zsh', rp: 'main', lines: [
+      $('ccx list', 'main'),
+      o('  ' + d(pad('PROFILE', 9) + pad('ACCOUNT', 27) + pad('PLAN', 8) + 'LOGIN'),
+        y('★') + ' ' + pad(b('main'), 9) + pad('you.main@example.com', 27) + pad('pro', 8) + g('ok') + d(' · ~/.claude'),
+        '',
+        'Mới có 1 account. Thêm account:  ' + c('ccx add <tên>') + d('   vd: ccx add work')),
+      ['wait'],
+    ]}]},
+
+  // 2. Thêm / xoá
+  { group: 'Thêm / xoá', id: 'add', title: 'ccx add work — đủ luồng',
+    note: ['Tạo profile, symlink phần dùng chung (memory, settings, skills…), mở trình duyệt để login, rồi tìm Keychain entry mới bằng cách so danh sách trước/sau login.'],
+    tabs: [{ title: 'zsh', rp: 'main', lines: [
+      $('ccx add work', 'main'),
+      o(g('✓') + ' Tạo profile        ' + c('~/.ccx/profiles/work'),
+        g('✓') + ' Liên kết dùng chung từ ' + c('~/.claude'),
+        d('    settings.json  skills/  plugins/  agents/  commands/  CLAUDE.md  projects/  plans/'),
+        c('→') + ' Mở trình duyệt để đăng nhập account cho profile ' + b('work') + '…',
+        d('  Không tự mở? Copy link: https://claude.ai/oauth/authorize?code=true&client_id=…')),
+      spin('Chờ đăng nhập trên trình duyệt (tối đa 5 phút)…', g('✓') + ' Đăng nhập          you.work@example.com ' + d('(Max 5x)')),
+      o(g('✓') + ' Keychain           ' + d('Claude Code-credentials-8c1f02ab'),
+        g('✓') + ' Memory dùng chung  ' + d('projects/ → ~/.claude/projects'),
+        '',
+        'Dùng ngay trong tab này:  ' + c('cx work'),
+        'Đặt làm mặc định:         ' + c('ccx use work')),
+      ['wait'],
+    ]}]},
+  { group: 'Thêm / xoá', id: 'add-merge', title: 'ccx add — memory đang bị tách, gộp lại',
+    note: ['Trường hợp thư mục profile đã có <code>projects/</code> thật (đã chạy <code>claude</code> trước đó). ccx gộp vào <code>~/.claude/projects</code>; file trùng tên mà khác nội dung thì giữ cả hai.'],
+    tabs: [{ title: 'zsh', rp: 'main', lines: [
+      $('ccx add work', 'main'),
+      o(y('!') + ' Profile ' + b('work') + ' đã có sẵn, đã đăng nhập (you.work@example.com) — dùng lại',
+        y('!') + ' ' + c('~/.ccx/profiles/work/projects') + ' là thư mục thật → memory đang bị tách',
+        '  Gộp 14 file vào ' + c('~/.claude/projects') + ' …',
+        '  ' + g('✓') + ' 12 file mới đã chuyển',
+        '  ' + y('!') + ' 2 file trùng tên, khác nội dung — giữ cả hai:',
+        d('      -Users-you-work-api/memory/') + 'deploy-flow.md',
+        d('        → ') + y('deploy-flow.from-work.md'),
+        d('      -Users-you-work-api/memory/') + 'db-access.md',
+        d('        → ') + y('db-access.from-work.md'),
+        '  ' + g('✓') + ' projects/ → ~/.claude/projects',
+        '',
+        'Việc của bạn: xem 2 file ' + y('*.from-work.md') + ', gộp tay vào bản gốc, thêm dòng vào MEMORY.md nếu cần.',
+        d('Danh sách lưu ở ~/.ccx/merge-work-20261023.log')),
+      ['wait'],
+    ]}]},
+  { group: 'Thêm / xoá', id: 'add-cancel', title: 'ccx add — login bị huỷ',
+    tabs: [{ title: 'zsh', rp: 'main', lines: [
+      $('ccx add work', 'main'),
+      o(g('✓') + ' Tạo profile        ' + c('~/.ccx/profiles/work'),
+        g('✓') + ' Liên kết dùng chung từ ' + c('~/.claude'),
+        c('→') + ' Mở trình duyệt để đăng nhập account cho profile ' + b('work') + '…'),
+      spin('Chờ đăng nhập trên trình duyệt (tối đa 5 phút)…', r('✗') + ' Đăng nhập bị huỷ hoặc quá 5 phút'),
+      o('  Profile ' + b('work') + ' vẫn được giữ, chưa có login.',
+        '  Thử lại:  ' + c('ccx add work') + d('   (dùng lại profile có sẵn)'),
+        '  Bỏ:       ' + c('ccx remove work')),
+      ['wait'],
+    ]}]},
+  { group: 'Thêm / xoá', id: 'remove', title: 'ccx remove work — có xác nhận',
+    note: ['Chỉ xoá phần riêng của profile. Memory, settings, projects dùng chung không bị đụng.'],
+    tabs: [{ title: 'zsh', rp: 'main', lines: [
+      $('ccx remove work', 'main'),
+      o('Xoá profile ' + b('work') + ' (you.work@example.com)?',
+        '  • Xoá ' + c('~/.ccx/profiles/work') + d('  (symlink + .claude.json riêng + lịch sử prompt riêng)'),
+        '  • Xoá Keychain entry ' + d('Claude Code-credentials-8c1f02ab'),
+        '  • ' + g('KHÔNG') + ' đụng memory, projects, settings, skills dùng chung',
+        '  ' + y('!') + ' 1 session claude đang chạy với profile này (tab 2) — sẽ mất login khi token hết hạn',
+        'Gõ "work" để xác nhận: work',
+        g('✓') + ' Đã xoá profile work. Mặc định vẫn là ' + b('main') + '.'),
+      ['wait'],
+    ]}]},
+
+  // 3. Đổi account
+  { group: 'Đổi account', id: 'use', title: 'ccx use work — đổi mặc định',
+    note: ['Đổi mặc định toàn máy. Chỉ ảnh hưởng tab <b>chưa ghim</b> và terminal mở sau. Session <code>claude</code> đang chạy giữ account cũ.'],
+    tabs: [{ title: 'zsh', rp: 'main', lines: [
+      $('ccx use work', 'main'),
+      o(g('✓') + ' Mặc định: ' + b('main') + ' → ' + b('work') + d(' (you.work@example.com)'),
+        d('  Áp dụng: tab chưa ghim + terminal mới, ở lần gọi claude tiếp theo'),
+        d('  Giữ nguyên: tab 1 (ghim main) · session claude đang chạy (2)')),
+      ['wait', 'work'],
+    ]}]},
+  { group: 'Đổi account', id: 'use-auto', title: 'ccx use --auto — tự chọn account còn nhiều quota',
+    note: ['Chọn account có % 5 giờ thấp nhất, bỏ qua account bị khoá hoặc 7 ngày ≥ 90%.'],
+    tabs: [{ title: 'zsh', rp: 'main', lines: [
+      $('ccx use --auto', 'main'),
+      o('  ' + d(pad('', 7) + pad('5 GIỜ', 7) + pad('7 NGÀY', 8)),
+        '  ' + pad('main', 7) + pad(pct(78), 7) + pad(pct(22), 8),
+        '  ' + pad(b('work'), 7) + pad(pct(12), 7) + pad(pct(40), 8) + g('← chọn: 5 giờ còn nhiều nhất'),
+        '  ' + pad(d('team'), 7) + pad(pct(5), 7) + pad(pct(96), 8) + d('bỏ qua: 7 ngày gần chạm giới hạn'),
+        '',
+        g('✓') + ' Mặc định: ' + b('main') + ' → ' + b('work')),
+      ['wait', 'work'],
+    ]}]},
+  { group: 'Đổi account', id: 'use-typo', title: 'ccx use — gõ sai tên',
+    tabs: [{ title: 'zsh', rp: 'main', lines: [
+      $('ccx use wrok', 'main'),
+      o(r('✗') + ' Không có profile "wrok". Ý bạn là ' + b('work') + '?',
+        d('  Profile hiện có: main, work, team')),
+      ['wait', 'main'],
+    ]}]},
+
+  // 4. Nhiều tab
+  { group: 'Nhiều tab', id: 'tabs', title: '3 tab, mỗi tab một account',
+    note: ['Bấm từng tab trên thanh terminal. Tab 1 ghim <b>main</b>, tab 2 ghim <b>work</b>, tab 3 không ghim nên theo mặc định.',
+           'Tên profile luôn hiện ở tiêu đề tab và bên phải prompt (<code>RPROMPT</code>).'],
+    tabs: [
+      { title: 'claude:main', rp: 'main', lines: [
+        $('cx main', ''),
+        o(c('●') + ' Tab này dùng ' + b('main') + d(' (you.main@example.com) · chỉ tab này')),
+        $('claude', 'main'),
+        o(claudeWelcome('you.main@example.com', 'Claude Pro', '~/.claude')),
+      ]},
+      { title: 'claude:work', rp: 'work', lines: [
+        $('cx work', ''),
+        o(c('●') + ' Tab này dùng ' + b('work') + d(' (you.work@example.com) · chỉ tab này')),
+        $('claude', 'work'),
+        o(claudeWelcome('you.work@example.com', 'Claude Max 5x', '~/.ccx/profiles/work')),
+      ]},
+      { title: 'zsh — theo mặc định', rp: 'team', lines: [
+        $('cx', 'team'),
+        o('Tab này chưa ghim → dùng mặc định ' + b('team') + d(' (ccx use)'),
+          d('Ghim cho tab: cx <tên>')),
+        $('ccx usage', 'team'),
+        o(usageTable([
+            urow(c(' '), 'main', 'pro', 78, '14:20', 22, 'T4 29/10', null),
+            urow(c(' '), 'work', 'max 5x', 12, '16:05', 40, 'CN 26/10', 18),
+            urow(y('★'), 'team', 'team', 5, '18:40', 61, 'T6 24/10', null)]),
+          '',
+          d('Đang chạy: ') + 'main ×1 ' + d('(tab 1)') + d(' · ') + 'work ×1 ' + d('(tab 2)')),
+        ['wait', 'team'],
+      ]},
+    ]},
+  { group: 'Nhiều tab', id: 'cx-unpin', title: 'cx / cx - — xem và bỏ ghim',
+    tabs: [{ title: 'claude:work', rp: 'work', lines: [
+      $('cx', 'work'),
+      o(c('●') + ' Tab này ghim ' + b('work') + d(' (you.work@example.com)'),
+        d('  Mặc định toàn máy: main · bỏ ghim: cx -')),
+      $('cx -', 'work'),
+      o('Bỏ ghim. Tab này theo mặc định: ' + b('main')),
+      ['wait', 'main'],
+    ], titleAfter: 'zsh — theo mặc định' }]},
+  { group: 'Nhiều tab', id: 'use-pinned', title: 'ccx use khi có tab đã ghim',
+    note: ['Đổi mặc định sang <b>team</b> ở tab 3. Tab 1 và 2 đã ghim nên không đổi. Bấm sang tab 1 để thấy.'],
+    tabs: [
+      { title: 'claude:main', rp: 'main', lines: [
+        $('cx main', ''),
+        o(c('●') + ' Tab này dùng ' + b('main') + d(' · chỉ tab này')),
+        ['wait', 'main'],
+      ]},
+      { title: 'claude:work', rp: 'work', lines: [
+        $('cx work', ''),
+        o(c('●') + ' Tab này dùng ' + b('work') + d(' · chỉ tab này')),
+        ['wait', 'work'],
+      ]},
+      { title: 'zsh — theo mặc định', rp: 'work', active: true, lines: [
+        $('ccx use team', 'work'),
+        o(g('✓') + ' Mặc định: ' + b('work') + ' → ' + b('team') + d(' (you@acme.example)'),
+          d('  Áp dụng: tab này + terminal mới'),
+          d('  Giữ nguyên (đã ghim): tab 1 → main · tab 2 → work')),
+        ['wait', 'team'],
+      ]},
+    ]},
+  { group: 'Nhiều tab', id: 'tab-open', title: 'ccx tab work — mở tab mới đã ghim',
+    note: ['Mở tab mới trong Terminal.app hoặc iTerm2 (qua <code>osascript</code>), tab đó tự chạy <code>cx work</code>. Tab mới xuất hiện ở thanh trên.'],
+    tabs: [
+      { title: 'zsh', rp: 'main', active: true, lines: [
+        $('ccx tab work', 'main'),
+        o(g('✓') + ' Mở tab mới trong iTerm2 với profile ' + b('work')),
+        ['wait', 'main'],
+      ]},
+      { title: 'claude:work', rp: 'work', lines: [
+        o(d('Last login: Fri Oct 23 23:44:02 on ttys004')),
+        $('cx work', ''),
+        o(c('●') + ' Tab này dùng ' + b('work') + d(' (you.work@example.com) · chỉ tab này')),
+        ['wait', 'work'],
+      ]},
+    ]},
+
+  // 5. Usage
+  { group: 'Usage', id: 'usage', title: 'ccx usage — bình thường',
+    note: ['Thanh màu: xanh &lt; 60%, vàng 60–84%, đỏ ≥ 85%. ↻ = giờ reset (giờ máy). Dòng "Đang chạy" đếm session <code>claude</code> theo profile.'],
+    tabs: [{ title: 'zsh', rp: 'work', lines: [
+      $('ccx usage', 'work'),
+      o(usageTable([ROW_MAIN, ROW_WORK, ROW_TEAM]), '', RUNNING, UPDATED),
+      ['wait', 'work'],
+    ]}]},
+  { group: 'Usage', id: 'usage-stale', title: 'ccx usage — có token hết hạn (stale)',
+    note: ['Token sống khoảng 8 giờ. Profile lâu không dùng sẽ stale: hiện số cũ (mờ) và cách làm mới.'],
+    tabs: [{ title: 'zsh', rp: 'work', lines: [
+      $('ccx usage', 'work'),
+      o(usageTable([ROW_MAIN, ROW_WORK,
+          '  ' + pad(b('team'), 7) + pad(d('team'), 9) + y('stale') + d(' · token hết hạn 2 giờ trước · số cũ lúc 21:10: 5h 5% · 7d 96%')]),
+        '',
+        y('!') + ' 1 profile stale. Làm mới: ' + c('ccx usage --refresh') + d('  hoặc  ') + c('ccx refresh team'),
+        d('  (gửi 1 prompt Haiku rất ngắn để Claude Code tự làm mới token, tốn rất ít usage)'),
+        UPDATED),
+      ['wait', 'work'],
+    ]}]},
+  { group: 'Usage', id: 'usage-locked', title: 'ccx usage — account bị khoá / hết quota',
+    tabs: [{ title: 'zsh', rp: 'main', lines: [
+      $('ccx usage', 'main'),
+      o(usageTable([
+          y('★') + ' ' + pad(b('main'), 7) + pad(d('pro'), 9) + '<span class="inv">LOCKED</span>' + r(' hết quota 5 giờ') + d(' · mở lại 14:20 (còn 1 giờ 12 phút)') ,
+          ROW_WORK, ROW_TEAM]),
+        '',
+        r('!') + ' Mặc định ' + b('main') + ' đang bị khoá. Gợi ý: ' + c('ccx use --auto') + d(' → work'),
+        UPDATED),
+      ['wait', 'main'],
+    ]}]},
+  { group: 'Usage', id: 'usage-na', title: 'ccx usage — lỗi mạng / endpoint đổi',
+    note: ['Usage endpoint là API nội bộ của Anthropic, có thể đổi. Khi lỗi, ccx hiện n/a chứ không crash.'],
+    tabs: [{ title: 'zsh', rp: 'work', lines: [
+      $('ccx usage', 'work'),
+      o(usageTable([ROW_MAIN,
+          c('●') + ' ' + pad(b('work'), 7) + pad(d('max 5x'), 9) + r('n/a') + d(' · endpoint trả 404 (API có thể đã đổi)'),
+          '  ' + pad(b('team'), 7) + pad(d('team'), 9) + r('n/a') + d(' · không kết nối được api.anthropic.com (timeout 5s)')]),
+        '',
+        d('Chi tiết: ') + c('ccx doctor'),
+        UPDATED),
+      ['wait', 'work'],
+    ]}]},
+  { group: 'Usage', id: 'usage-refresh', title: 'ccx usage --refresh',
+    tabs: [{ title: 'zsh', rp: 'work', lines: [
+      $('ccx usage --refresh', 'work'),
+      o(d('Làm mới token stale bằng chính Claude Code (claude -p, Haiku):')),
+      spin('team   làm mới token…', g('✓') + ' team   token mới, hết hạn 07:41'),
+      o('', usageTable([ROW_MAIN, ROW_WORK, urow(' ', 'team', 'team', 6, '18:40', 96, 'T6 24/10', null)]), '', RUNNING, d('Cập nhật 23:42:18')),
+      ['wait', 'work'],
+    ]}]},
+  { group: 'Usage', id: 'usage-json', title: 'ccx usage --json',
+    note: ['Cho script khác, SwiftBar và statusline dùng. Không bao giờ chứa token.'],
+    tabs: [{ title: 'zsh', rp: 'work', lines: [
+      $('ccx usage --json | head -30', 'work'),
+      o(d('{'),
+        '  ' + c('"updatedAt"') + ': ' + g('"2026-10-23T23:41:05+07:00"') + ',',
+        '  ' + c('"default"') + ': ' + g('"main"') + ',',
+        '  ' + c('"profiles"') + ': [',
+        '    {',
+        '      ' + c('"name"') + ': ' + g('"main"') + ', ' + c('"email"') + ': ' + g('"you.main@example.com"') + ', ' + c('"plan"') + ': ' + g('"pro"') + ',',
+        '      ' + c('"state"') + ': ' + g('"ok"') + ', ' + c('"running"') + ': ' + y('1') + ',',
+        '      ' + c('"fiveHour"') + ':  { ' + c('"pct"') + ': ' + y('78') + ', ' + c('"resetsAt"') + ': ' + g('"2026-10-24T14:20:00+07:00"') + ' },',
+        '      ' + c('"sevenDay"') + ':  { ' + c('"pct"') + ': ' + y('22') + ', ' + c('"resetsAt"') + ': ' + g('"2026-10-29T19:59:59+07:00"') + ' },',
+        '      ' + c('"opus7d"') + ': ' + m('null'),
+        '    },',
+        '    { ' + c('"name"') + ': ' + g('"work"') + ', ' + c('"state"') + ': ' + g('"ok"') + ', ' + d('…') + ' },',
+        '    { ' + c('"name"') + ': ' + g('"team"') + ', ' + c('"state"') + ': ' + g('"stale"') + ', ' + c('"tokenExpiredAt"') + ': ' + g('"2026-10-23T21:41:00+07:00"') + ', ' + d('…') + ' }',
+        '  ]',
+        d('}')),
+      ['wait', 'work'],
+    ]}]},
+
+  // 6. Chạy một lần
+  { group: 'Chạy một lần', id: 'run', title: 'ccx run team -- -p "…"',
+    note: ['Chạy <code>claude</code> một lần với account khác, không đổi mặc định, không đổi ghim của tab.'],
+    tabs: [{ title: 'claude:work', rp: 'work', lines: [
+      $('ccx run team -- -p "tóm tắt README trong 3 dòng"', 'work'),
+      o(d('→ team (you@acme.example) · chạy một lần, tab vẫn ghim work')),
+      o('ccx là công cụ quản lý nhiều account Claude trên một máy.',
+        'Mỗi account là một profile CLAUDE_CONFIG_DIR, dùng chung memory và settings.',
+        'Có lệnh xem usage của mọi account và đổi account nhanh theo tab.'),
+      ['wait', 'work'],
+    ]}]},
+  { group: 'Chạy một lần', id: 'run-desktop', title: 'Gọi từ trong session desktop app',
+    note: ['Code tab của desktop tự gắn account của app vào env. ccx bỏ các env đó để không dính account desktop.'],
+    tabs: [{ title: 'Claude desktop — Code tab', rp: '', lines: [
+      $('ccx run work -- -p "reply ok"', ''),
+      o(y('!') + ' Đang ở trong session Claude desktop — đã bỏ env của desktop trước khi chạy:',
+        d('    CLAUDE_CODE_ACCOUNT_UUID  CLAUDE_CODE_ORGANIZATION_UUID  CLAUDE_CODE_USER_EMAIL'),
+        d('    CLAUDE_CODE_OAUTH_SCOPES  CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH  CLAUDE_CODE_ENTRYPOINT  CLAUDECODE'),
+        d('→ work (you.work@example.com) · chạy một lần'),
+        'ok'),
+      ['wait', ''],
+    ]}]},
+
+  // 7. Statusline
+  { group: 'Trong Claude Code', id: 'statusline', title: 'Statusline trong claude',
+    note: ['Dòng dưới ô nhập của Claude Code (cấu hình <code>statusLine</code> gọi <code>ccx statusline</code>, đọc cache nên không chậm).',
+           'Mô phỏng 5 trạng thái: bình thường, sắp hết, gần chạm, stale, bị khoá.'],
+    tabs: [{ title: 'claude:work', rp: 'work', lines: [
+      o(statusPane('bình thường', b('work') + d(' · ') + '5h ' + g('42%') + d(' · ') + '7d ' + g('18%') + d(' · ↻ 14:20'))),
+      o(''),
+      o(statusPane('5 giờ ≥ 60%', b('work') + d(' · ') + '5h ' + y('72%') + d(' · ') + '7d ' + g('31%') + d(' · ↻ 14:20'))),
+      o(''),
+      o(statusPane('5 giờ ≥ 85%', b('work') + d(' · ') + '5h ' + r('93%') + d(' · ') + '7d ' + y('64%') + d(' · ↻ 14:20 · ') + c('ccx use --auto → main'))),
+      o(''),
+      o(statusPane('token stale', b('team') + d(' · ') + y('stale') + d(' · số cũ 5h 5% · ') + c('ccx refresh team'))),
+      o(''),
+      o(statusPane('bị khoá', b('main') + d(' · ') + '<span class="inv">LOCKED</span>' + d(' · mở lại 14:20 · ') + c('cx work'))),
+    ]}]},
+  { group: 'Trong Claude Code', id: 'cc-status', title: '/status trong claude của profile work',
+    note: ['Không phải lệnh của ccx — đây là màn hình của Claude Code để kiểm account thật sự đang dùng.'],
+    tabs: [{ title: 'claude:work', rp: 'work', lines: [
+      $('claude', 'work'),
+      o(claudeWelcome('you.work@example.com', 'Claude Max 5x', '~/.ccx/profiles/work')),
+    ]}]},
+
+  // 8. Memory
+  { group: 'Memory', id: 'memory', title: 'ccx memory — mọi profile dùng chung',
+    tabs: [{ title: 'zsh', rp: 'work', lines: [
+      $('ccx memory', 'work'),
+      o(d('Thư mục       ') + '~/work/sub-repo',
+        d('Memory        ') + c('~/.claude/projects/-Users-you-work-sub-repo/memory/') + d('  (11 file · MEMORY.md 11 dòng)'),
+        d('CLAUDE.md     ') + c('~/.claude/CLAUDE.md'),
+        '',
+        '  ' + pad(b('main'), 9) + pad('~/.claude', 34) + g('✓ gốc'),
+        '  ' + pad(b('work'), 9) + pad('projects → ~/.claude/projects', 34) + g('✓ chung'),
+        '  ' + pad(b('team'), 9) + pad('projects → ~/.claude/projects', 34) + g('✓ chung'),
+        '  ' + pad(b('desktop'), 9) + pad('~/.claude (Code tab)', 34) + g('✓ chung'),
+        '',
+        d('Memory account nào ghi thì account khác thấy ở session sau.')),
+      ['wait', 'work'],
+    ]}]},
+  { group: 'Memory', id: 'memory-split', title: 'ccx memory — có profile bị tách',
+    tabs: [{ title: 'zsh', rp: 'work', lines: [
+      $('ccx memory', 'work'),
+      o(d('Memory        ') + c('~/.claude/projects/-Users-you-work-sub-repo/memory/') + d('  (11 file)'),
+        '',
+        '  ' + pad(b('main'), 9) + pad('~/.claude', 34) + g('✓ gốc'),
+        '  ' + pad(b('work'), 9) + pad('projects → ~/.claude/projects', 34) + g('✓ chung'),
+        '  ' + pad(b('team'), 9) + pad('projects/ (thư mục thật)', 34) + r('✗ bị tách') + d(' · 3 file chỉ team thấy'),
+        '',
+        'Gộp lại: ' + c('ccx doctor --fix') + d('  (gộp 3 file vào ~/.claude/projects, file trùng → *.from-team.md)')),
+      ['wait', 'work'],
+    ]}]},
+
+  // 9. Doctor
+  { group: 'Doctor', id: 'doctor-ok', title: 'ccx doctor — tất cả OK',
+    tabs: [{ title: 'zsh', rp: 'main', lines: [
+      $('ccx doctor', 'main'),
+      o(g('✓') + ' macOS · Keychain đọc được',
+        g('✓') + ' claude 2.1.236 ' + d('(/opt/homebrew/bin/claude)'),
+        g('✓') + ' Hàm zsh ' + c('claude()') + ' / ' + c('cx') + ' đã nạp ' + d('(~/.zshrc)'),
+        g('✓') + ' 3 profile · symlink đủ 8/8 mỗi profile',
+        g('✓') + ' Memory dùng chung ở mọi profile',
+        g('✓') + ' Usage endpoint trả 200',
+        g('✓') + ' Statusline đã cấu hình ' + d('(~/.claude/settings.json)'),
+        g('✓') + ' SwiftBar plugin ' + d('(~/Library/Application Support/SwiftBar/Plugins/ccx.30s.sh)')),
+      ['wait', 'main'],
+    ]}]},
+  { group: 'Doctor', id: 'doctor-issues', title: 'ccx doctor — có lỗi',
+    note: ['3 Keychain entry mồ côi bên dưới <b>giống máy bạn hiện tại</b> (tìm thấy lúc spike); các dòng khác là giả lập.'],
+    tabs: [{ title: 'zsh', rp: 'main', lines: [
+      $('ccx doctor', 'main'),
+      o(g('✓') + ' macOS · Keychain đọc được',
+        g('✓') + ' claude 2.1.236',
+        r('✗') + ' work: ' + c('skills') + ' → ~/.claude/skills ' + r('không tồn tại') + d('  · --fix: tạo lại symlink'),
+        r('✗') + ' team: ' + c('projects/') + ' là thư mục thật → memory bị tách' + d('  · --fix: gộp vào ~/.claude/projects'),
+        y('!') + ' 2 file memory không có dòng trong MEMORY.md ' + d('(-Users-you-work-sub-repo):'),
+        d('    roster-copy-week.md · ot-rounding.md') + d('  · Claude sẽ không thấy chúng trong index'),
+        y('!') + ' 3 Keychain entry không thuộc profile nào (login cũ):',
+        '    ' + pad(d('Claude Code-credentials-15ee1582'), 35) + pad('pro', 6) + d('hết hạn 06/10'),
+        '    ' + pad(d('Claude Code-credentials-1dbc37fb'), 35) + pad('pro', 6) + d('hết hạn 22/09'),
+        '    ' + pad(d('Claude Code-credentials-4a10d50d'), 35) + pad('team', 6) + d('hết hạn 04/10'),
+        d('    Gắn vào profile: ccx adopt <service> <tên>   ·   Xoá: ccx doctor --prune-keychain (hỏi từng cái)'),
+        '',
+        'Sửa tự động 2 lỗi ' + r('✗') + ': ' + c('ccx doctor --fix')),
+      ['wait', 'main'],
+    ]}]},
+
+  // 10. Menu bar
+  { group: 'Menu bar', id: 'swiftbar', title: 'SwiftBar — bình thường', view: 'menubar', state: 'normal',
+    note: ['Bấm vào một account trong menu để giả lập <code>ccx use</code> (tiêu đề menu bar đổi theo). Plugin refresh 30 giây.',
+           '<span class="tag">chưa chắc</span> Dòng "Desktop app" cần ccx đọc được account của desktop app — chưa kiểm chứng, có thể chỉ hiện "đổi trong app".'] },
+  { group: 'Menu bar', id: 'swiftbar-hot', title: 'SwiftBar — mặc định gần hết / có stale', view: 'menubar', state: 'hot',
+    note: ['Tiêu đề chuyển đỏ khi profile mặc định ≥ 85% hoặc bị khoá. Profile stale có nút làm mới riêng.'] },
+
+  // 11. Lỗi
+  { group: 'Lỗi chung', id: 'err-login', title: 'Profile chưa đăng nhập',
+    tabs: [{ title: 'claude:team', rp: 'team', lines: [
+      $('claude', 'team'),
+      o(r('✗') + ' Profile ' + b('team') + ' chưa đăng nhập (không tìm thấy Keychain entry).',
+        '  Đăng nhập: ' + c('ccx add team') + d('   ·   hoặc chạy tiếp claude để login trong Claude Code')),
+      $('ccx usage', 'team'),
+      o(usageTable([ROW_MAIN, ROW_WORK, '  ' + pad(b('team'), 7) + pad(d('—'), 9) + r('chưa đăng nhập') + d(' · ccx add team')])),
+      ['wait', 'team'],
+    ]}]},
+  { group: 'Lỗi chung', id: 'err-keychain', title: 'macOS chặn đọc Keychain',
+    tabs: [{ title: 'zsh', rp: 'work', lines: [
+      $('ccx usage', 'work'),
+      o(r('✗') + ' macOS từ chối đọc Keychain ' + d('(Claude Code-credentials-8c1f02ab)'),
+        '  Khi macOS hỏi, bấm ' + b('Always Allow') + ' cho ' + c('security') + '.',
+        '  Lỡ bấm Deny: mở Keychain Access → tìm "Claude Code-credentials" → Access Control.',
+        d('  Profile khác vẫn hiện bình thường:'),
+        usageTable([ROW_MAIN, c('●') + ' ' + pad(b('work'), 7) + pad(d('max 5x'), 9) + r('không đọc được Keychain'), ROW_TEAM])),
+      ['wait', 'work'],
+    ]}]},
+  { group: 'Lỗi chung', id: 'err-os', title: 'Chạy trên máy không phải macOS',
+    tabs: [{ title: 'bash — linux', rp: '', lines: [
+      $('ccx usage', ''),
+      o(r('✗') + ' ccx hiện chỉ hỗ trợ macOS (đọc login từ Keychain).',
+        d('  Linux lưu login ở ~/.claude/.credentials.json — chưa hỗ trợ trong bản đầu.')),
+      ['wait', ''],
+    ]}]},
+];
+
+// ---------- menubar mock ----------
+const MB = {
+  normal: { def: 'work', rows: [
+    { n: 'main', plan: 'pro', h5: 78, h7: 22 },
+    { n: 'work', plan: 'max5x', h5: 12, h7: 40 },
+    { n: 'team', plan: 'team', h5: 5, h7: 96 },
+  ]},
+  hot: { def: 'main', rows: [
+    { n: 'main', plan: 'pro', h5: 93, h7: 70 },
+    { n: 'work', plan: 'max5x', h5: 12, h7: 40 },
+    { n: 'team', plan: 'team', stale: true },
+  ]},
+};
+function mcol(p) { return p >= 85 ? 'mr' : p >= 60 ? 'my' : 'mg'; }
+function mbar(p, w = 8) { const f = Math.round(p / 100 * w); return `<span class="${mcol(p)}">${'█'.repeat(f)}</span><span class="mm">${'░'.repeat(w - f)}</span>`; }
+function renderMenubar(state) {
+  const s = JSON.parse(JSON.stringify(MB[state]));
+  const stage = document.getElementById('stage');
+  let toast = '';
+  function draw() {
+    const cur = s.rows.find((x) => x.n === s.def);
+    const hot = cur.stale ? false : cur.h5 >= 85;
+    const titleTxt = cur.stale ? `◉ ${cur.n} stale` : `◉ ${cur.n} ${cur.h5}%`;
+    const best = s.rows.filter((x) => !x.stale && x.h7 < 90).sort((a, b) => a.h5 - b.h5)[0];
+    const rows = s.rows.map((x) => {
+      const chk = x.n === s.def ? '<span class="chk">✓</span>' : '';
+      const body = x.stale
+        ? `${x.n.padEnd(6)}${x.plan.padEnd(7)}<span class="my">stale</span> <span class="mm">— bấm để làm mới</span>`
+        : `${x.n.padEnd(6)}${x.plan.padEnd(7)}5h ${mbar(x.h5)} <span class="${mcol(x.h5)}">${String(x.h5).padStart(3)}%</span>   7d <span class="${mcol(x.h7)}">${String(x.h7).padStart(3)}%</span>`;
+      return `<div class="it click" data-use="${x.n}" data-stale="${x.stale ? 1 : ''}">${chk}${body}</div>`;
+    }).join('');
+    stage.innerHTML = `
+      <div class="desk">
+        <div class="mbar">
+          <div class="left"><b></b><span>Finder</span><span>File</span><span>Edit</span><span>View</span></div>
+          <div class="right">
+            <span class="mitem open ${hot ? 'hot' : ''}">${titleTxt}</span>
+            <span>Wi‑Fi</span><span>100%</span><span>Fri 23:41</span>
+          </div>
+        </div>
+        <div class="menu">
+          <div class="hd">Mặc định: ${cur.n} · bấm account để đổi (ccx use)</div>
+          ${rows}
+          <hr>
+          <div class="it txt click" data-use="${best.n}">Auto pick → ${best.n}</div>
+          <div class="it txt sub">Open tab with</div>
+          <div class="it txt click" data-refresh="1">Refresh all</div>
+          <hr>
+          <div class="it txt">Desktop app: you.main@example.com <span class="mm">— đổi trong app</span></div>
+          <div class="it txt click" data-doctor="1">ccx doctor…</div>
+          <div class="hd">Cập nhật 23:41:05 · đang chạy: main ×1, work ×2</div>
+        </div>
+        ${toast ? `<div class="toast">${toast}</div>` : ''}
+      </div>`;
+    stage.querySelectorAll('[data-use]').forEach((el) => el.onclick = () => {
+      const n = el.dataset.use;
+      if (el.dataset.stale) {
+        const row = s.rows.find((x) => x.n === n);
+        Object.assign(row, { stale: false, h5: 6, h7: 96 });
+        toast = `$ ccx refresh ${n}\n✓ ${n} token mới (giả lập)`;
+      } else {
+        toast = `$ ccx use ${n}\n✓ Mặc định: ${s.def} → ${n} (giả lập)`;
+        s.def = n;
+      }
+      draw();
+    });
+    stage.querySelectorAll('[data-refresh]').forEach((el) => el.onclick = () => { toast = '$ ccx usage --refresh\n✓ đã làm mới (giả lập)'; draw(); });
+    stage.querySelectorAll('[data-doctor]').forEach((el) => el.onclick = () => { toast = 'Mở Terminal: ccx doctor (giả lập)'; draw(); });
+  }
+  draw();
+}
+
+// ---------- terminal renderer ----------
+let termTheme = 'dark';
+let animate = true;
+let runId = 0;
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+const SPIN = ['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏'];
+
+function cmdLine(text, rp, typed = text, cursor = false) {
+  return `<div class="ln"><span>${PS()}${typed.replace(/</g, '&lt;')}${cursor ? '<span class="cur">&nbsp;</span>' : ''}</span><span class="rp">${rp ? '[' + rp + ']' : ''}</span></div>`;
+}
+
+async function playTab(screen, tab, id) {
+  screen.innerHTML = '';
+  const add = (html) => { const div = document.createElement('div'); div.innerHTML = html; screen.appendChild(div); return div; };
+  for (const ln of tab.lines) {
+    if (id !== runId) return;
+    const [kind, a, bb] = ln;
+    if (kind === '$') {
+      const el = add(cmdLine(a, bb, '', true));
+      if (animate) {
+        await sleep(250);
+        for (let i = 1; i <= a.length; i++) {
+          if (id !== runId) return;
+          el.innerHTML = cmdLine(a, bb, a.slice(0, i), true);
+          await sleep(18);
+        }
+        await sleep(200);
+      }
+      el.innerHTML = cmdLine(a, bb);
+    } else if (kind === 'o') {
+      add(a);
+      if (animate) await sleep(120);
+    } else if (kind === 'spin') {
+      const el = add('');
+      if (animate) {
+        for (let i = 0; i < 18; i++) {
+          if (id !== runId) return;
+          el.innerHTML = `<span class="c">${SPIN[i % SPIN.length]}</span> ${a}`;
+          await sleep(80);
+        }
+      }
+      el.innerHTML = bb;
+    } else if (kind === 'wait') {
+      add(cmdLine('', a ?? tab.rp, '', true));
+    }
+  }
+}
+
+function renderTerm(cs) {
+  const stage = document.getElementById('stage');
+  let active = Math.max(0, cs.tabs.findIndex((t) => t.active));
+  const id = ++runId;
+  function draw() {
+    stage.innerHTML = `
+      <div class="term ${termTheme}">
+        <div class="titlebar">
+          <div class="lights"><i></i><i></i><i></i></div>
+          <div class="tabs">${cs.tabs.map((t, i) => `<button class="tab ${i === active ? 'on' : ''}" data-i="${i}"><span class="n">${i + 1}</span>${t.title}</button>`).join('')}</div>
+        </div>
+        <div class="screen" id="screen"></div>
+      </div>`;
+    stage.querySelectorAll('.tab').forEach((el) => el.onclick = () => { active = +el.dataset.i; runId++; draw(); play(); });
+  }
+  async function play() {
+    const myId = runId;
+    await playTab(document.getElementById('screen'), cs.tabs[active], myId);
+    const t = cs.tabs[active];
+    if (myId === runId && t.titleAfter) {
+      const el = stage.querySelectorAll('.tab')[active];
+      el.innerHTML = `<span class="n">${active + 1}</span>${t.titleAfter}`;
+    }
+  }
+  draw();
+  runId = id;
+  play();
+}
+
+function show(id) {
+  const cs = CASES.find((x) => x.id === id) || CASES[0];
+  document.querySelectorAll('.case').forEach((el) => el.classList.toggle('on', el.dataset.id === cs.id));
+  document.getElementById('title').textContent = cs.title;
+  const note = document.getElementById('note');
+  note.innerHTML = (cs.note || []).map((p) => `<p>${p}</p>`).join('');
+  note.style.display = cs.note ? '' : 'none';
+  document.getElementById('replay').style.display = cs.view === 'menubar' ? 'none' : '';
+  document.getElementById('anim').style.display = cs.view === 'menubar' ? 'none' : '';
+  document.getElementById('theme').style.display = cs.view === 'menubar' ? 'none' : '';
+  runId++;
+  if (cs.view === 'menubar') renderMenubar(cs.state); else renderTerm(cs);
+  try { history.replaceState(null, '', '#' + cs.id); } catch (e) {}
+  current = cs.id;
+}
+let current;
+
+// sidebar
+const side = document.getElementById('side');
+let lastGroup = '';
+CASES.forEach((cs, i) => {
+  if (cs.group !== lastGroup) {
+    const gEl = document.createElement('div');
+    gEl.className = 'grp';
+    gEl.textContent = cs.group;
+    side.appendChild(gEl);
+    lastGroup = cs.group;
+  }
+  const btn = document.createElement('button');
+  btn.className = 'case';
+  btn.dataset.id = cs.id;
+  btn.textContent = cs.title;
+  btn.onclick = () => show(cs.id);
+  side.appendChild(btn);
+});
+
+document.getElementById('replay').onclick = () => show(current);
+document.getElementById('anim').onclick = (e) => { animate = !animate; e.target.classList.toggle('on', animate); show(current); };
+document.getElementById('theme').onclick = (e) => {
+  termTheme = termTheme === 'dark' ? 'light' : 'dark';
+  e.target.textContent = termTheme === 'dark' ? 'Terminal sáng' : 'Terminal tối';
+  show(current);
+};
+
+show(location.hash.slice(1));
+</script>
+</body>
+</html>

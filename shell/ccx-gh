@@ -1,0 +1,20 @@
+#!/bin/sh
+# ccx shim for gh, installed as ~/.ccx/bin/gh by `ccx github`; do not edit the copy.
+# Runs the real gh as the GitHub account picked for this folder (see ccx-gh-resolve.sh) through
+# GH_TOKEN, read from gh's own store. `gh auth ...`, a GH_TOKEN/GITHUB_TOKEN set by the caller,
+# or no account picked → real gh, nothing changed.
+. "$HOME/.ccx/bin/ccx-gh-resolve.sh"
+real="$(ccx_real gh)" || { echo "ccx: gh not found on PATH" >&2; exit 127; }
+if [ "$1" != auth ] && [ -z "$GH_TOKEN" ] && [ -z "$GITHUB_TOKEN" ]; then
+  ccx_gh_resolve
+  if [ -n "$CCX_GH_LOGIN" ]; then
+    token="$("$real" auth token -h "$CCX_GH_HOST" -u "$CCX_GH_LOGIN" 2>/dev/null)"
+    if [ -n "$token" ]; then
+      GH_TOKEN=$token
+      export GH_TOKEN
+    else
+      echo "ccx: GitHub account $CCX_GH_NAME ($CCX_GH_LOGIN) is not logged in to gh — run: gh auth login" >&2
+    fi
+  fi
+fi
+exec "$real" "$@"

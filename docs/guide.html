@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hướng dẫn ccx</title>
+<style>
+  :root {
+    --bg: #fafaf9; --fg: #1c1917; --muted: #78716c; --line: #e7e5e4; --card: #ffffff;
+    --accent: #c2410c; --accent-soft: #fff7ed; --link: #9a3412;
+    --code-bg: #f5f5f4; --term-bg: #1c1b1a; --term-fg: #e7e5e4;
+    --g: #4ec9b0; --y: #e5c07b; --r: #f47174; --c: #61afef; --d: #8a8580;
+    --warn-bg: #fef3c7; --warn-fg: #78350f; --warn-line: #f59e0b;
+    --info-bg: #eff6ff; --info-fg: #1e3a8a; --info-line: #60a5fa;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141312; --fg: #e7e5e4; --muted: #a8a29e; --line: #2c2a28; --card: #1c1b1a;
+      --accent: #fb923c; --accent-soft: #2a1a10; --link: #fdba74;
+      --code-bg: #262422; --term-bg: #0f0e0d;
+      --warn-bg: #3a2a0a; --warn-fg: #fde68a; --warn-line: #b45309;
+      --info-bg: #10203a; --info-fg: #bfdbfe; --info-line: #3b82f6;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141312; --fg: #e7e5e4; --muted: #a8a29e; --line: #2c2a28; --card: #1c1b1a;
+    --accent: #fb923c; --accent-soft: #2a1a10; --link: #fdba74;
+    --code-bg: #262422; --term-bg: #0f0e0d;
+    --warn-bg: #3a2a0a; --warn-fg: #fde68a; --warn-line: #b45309;
+    --info-bg: #10203a; --info-fg: #bfdbfe; --info-line: #3b82f6;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15.5px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
+  a { color: var(--link); }
+  code { font: 0.88em ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); max-width: 1220px; margin: 0 auto; }
+  nav { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 28px 18px 40px 22px; border-right: 1px solid var(--line); font-size: 14px; }
+  nav .brand { font-weight: 700; font-size: 18px; margin-bottom: 2px; }
+  nav .brand span { color: var(--accent); }
+  nav .ver { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  nav input { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--fg); font: inherit; margin-bottom: 12px; }
+  nav .grp { margin: 14px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+  nav a { display: block; padding: 3px 8px; border-radius: 5px; text-decoration: none; color: var(--fg); }
+  nav a:hover { background: var(--accent-soft); }
+  nav a.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  nav .theme { margin-top: 18px; }
+  nav .theme button { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  main { padding: 36px 44px 80px; min-width: 0; }
+  header.hero h1 { font-size: 34px; line-height: 1.2; margin: 0 0 10px; }
+  header.hero p.lead { font-size: 17.5px; color: var(--muted); margin: 0 0 18px; max-width: 760px; }
+  h2 { font-size: 24px; margin: 52px 0 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 18px; margin: 30px 0 6px; }
+  section > p, section > ul, section > ol { max-width: 820px; }
+  .note, .warn { border-left: 4px solid; border-radius: 6px; padding: 10px 14px; margin: 14px 0; max-width: 820px; font-size: 14.5px; }
+  .note { background: var(--info-bg); color: var(--info-fg); border-color: var(--info-line); }
+  .warn { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-line); }
+  .note code, .warn code { background: rgba(127,127,127,.15); }
+  .cmd { position: relative; margin: 10px 0; max-width: 860px; }
+  .cmd pre { margin: 0; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 44px 10px 14px; overflow-x: auto; font: 13.5px/1.5 ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace; }
+  .cmd pre .p { color: var(--muted); user-select: none; }
+  .copy { position: absolute; top: 6px; right: 6px; border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 5px; font-size: 11px; padding: 2px 7px; cursor: pointer; }
+  .copy.done { color: var(--accent); border-color: var(--accent); }
+  .term { max-width: 860px; margin: 10px 0 16px; border-radius: 9px; overflow: hidden; background: var(--term-bg); color: var(--term-fg); box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+  .term .bar { background: #2b2927; padding: 7px 10px; display: flex; gap: 6px; align-items: center; font: 11.5px ui-monospace, Menlo, monospace; color: #a8a29e; }
+  .term .bar i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .term .bar i:nth-child(1) { background: #ff5f57; } .term .bar i:nth-child(2) { background: #febc2e; } .term .bar i:nth-child(3) { background: #28c840; }
+  .term .bar span { margin-left: 8px; }
+  .term pre { margin: 0; padding: 12px 14px; overflow-x: auto; font: 12.5px/1.5 ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace; }
+  .g{color:var(--g)} .y{color:var(--y)} .r{color:var(--r)} .c{color:var(--c)} .d{color:var(--d)} .b{font-weight:700;color:#fff}
+  .inv { background: var(--r); color: #111; padding: 0 3px; }
+  table { border-collapse: collapse; width: 100%; max-width: 900px; margin: 12px 0 18px; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  td code { white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 38px; margin: 12px 0; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 13px; display: grid; place-items: center; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; max-width: 900px; margin: 14px 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; }
+  .card b { display: block; margin-bottom: 3px; }
+  .card span { color: var(--muted); font-size: 13.5px; }
+  .prio { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 16px; font-size: 14px; }
+  .prio .pill { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
+  .prio .arrow { color: var(--muted); }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 9px 14px; margin: 8px 0; max-width: 860px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details[open] summary { margin-bottom: 6px; }
+  .hidden { display: none !important; }
+  .empty { color: var(--muted); font-style: italic; }
+  footer { margin-top: 60px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); padding: 18px 16px; }
+    main { padding: 22px 16px 60px; }
+    header.hero h1 { font-size: 27px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav id="toc">
+  <div class="brand"><span>ccx</span> · hướng dẫn</div>
+  <div class="ver">Nhiều account Claude Code trên một Mac</div>
+  <input id="filter" type="search" placeholder="Lọc mục… (vd: vscode, token)">
+  <div class="grp">Bắt đầu</div>
+  <a href="#gioi-thieu">ccx là gì</a>
+  <a href="#cai-dat">Cài đặt</a>
+  <a href="#khai-niem">Khái niệm: profile, mặc định, ghim</a>
+  <div class="grp">Các tình huống</div>
+  <a href="#them-account">Thêm account</a>
+  <a href="#xem-danh-sach">Xem danh sách account</a>
+  <a href="#login-logout">Đăng nhập lại, đổi account, đăng xuất</a>
+  <a href="#xem-usage">Xem usage của mọi account</a>
+  <a href="#doi-mac-dinh">Đổi account mặc định</a>
+  <a href="#auto">Tự chọn account còn quota</a>
+  <a href="#theo-tab">Mỗi tab một account</a>
+  <a href="#tab-moi">Mở tab mới đã ghim account</a>
+  <a href="#chay-mot-lan">Chạy một lần bằng account khác</a>
+  <a href="#het-quota">Sắp hết quota thì làm gì</a>
+  <a href="#token-stale">Token hết hạn (stale)</a>
+  <a href="#resume">Resume session bằng account khác</a>
+  <a href="#memory">Memory dùng chung</a>
+  <a href="#vscode">VS Code extension</a>
+  <a href="#desktop">Desktop app (Code tab)</a>
+  <a href="#statusline">Statusline trong Claude Code</a>
+  <a href="#menubar">Menu bar (SwiftBar)</a>
+  <a href="#json">Dùng trong script (JSON)</a>
+  <a href="#doctor">Kiểm tra &amp; sửa lỗi (doctor)</a>
+  <a href="#xoa-account">Xoá account</a>
+  <a href="#doi-ten">Đổi tên profile</a>
+  <a href="#ngon-ngu">Ngôn ngữ</a>
+  <a href="#go-cai-dat">Gỡ ccx hoàn toàn</a>
+  <div class="grp">Tra cứu</div>
+  <a href="#lenh">Bảng lệnh</a>
+  <a href="#file">ccx lưu gì ở đâu</a>
+  <a href="#su-co">Xử lý sự cố</a>
+  <a href="#gioi-han">Giới hạn</a>
+  <div class="theme"><button id="theme">Đổi sáng / tối</button></div>
+</nav>
+
+<main>
+<header class="hero">
+  <h1>Hướng dẫn sử dụng ccx</h1>
+  <p class="lead">Đăng nhập nhiều account Claude trên cùng một Mac, xem usage của tất cả, chọn account theo tab terminal, theo project trong VS Code hoặc cho cả máy — và mọi account dùng chung một memory.</p>
+  <div class="warn"><b>Không phải công cụ chính thức của Anthropic.</b> ccx dựa vào chi tiết nội bộ của Claude Code (API usage không công khai, cách lưu login trong Keychain), nên có thể hỏng khi Claude Code cập nhật. Chỉ dùng với account <b>của chính bạn</b>.</div>
+  <div class="note">Mọi email, số % và giờ trong các khung terminal bên dưới là <b>ví dụ minh hoạ</b>. Output thật có màu và có thể khác đôi chút.</div>
+</header>
+
+<section id="gioi-thieu" data-k="giới thiệu ccx là gì overview">
+<h2>ccx là gì</h2>
+<p>Mỗi account Claude là một <b>profile</b>: một thư mục riêng dùng làm <code>CLAUDE_CONFIG_DIR</code> của Claude Code, nên login của các account không đè lên nhau và chạy song song được. Những thứ còn lại được dùng chung qua symlink.</p>
+<div class="cards">
+  <div class="card"><b>Nhiều account song song</b><span>Tab 1 chạy account A, tab 2 chạy account B, cùng lúc.</span></div>
+  <div class="card"><b>Usage của tất cả</b><span>Giới hạn 5 giờ / 7 ngày / Opus của mọi account trong một bảng.</span></div>
+  <div class="card"><b>Memory dùng chung</b><span>Account nào ghi memory thì account khác cũng thấy.</span></div>
+  <div class="card"><b>Tích hợp</b><span>zsh, Starship, statusline Claude Code, VS Code extension, menu bar.</span></div>
+</div>
+<p>Account bạn đang dùng (<code>~/.claude</code>) có sẵn với tên <b>main</b> và không bị thay đổi gì.</p>
+</section>
+
+<section id="cai-dat" data-k="cài đặt install npm zsh starship setup">
+<h2>Cài đặt</h2>
+<p>Cần macOS, Node ≥ 20 và Claude Code đã cài (<code>claude</code> chạy được trong terminal).</p>
+<ol class="steps">
+  <li><b>Cài lệnh ccx</b>
+    <div class="cmd"><pre><span class="p">$ </span>npm install -g claude-tabs</pre></div>
+    <p>Hoặc từ mã nguồn: <code>cd ccx &amp;&amp; npm install &amp;&amp; npm run build &amp;&amp; npm link</code>.</p></li>
+  <li><b>Nạp hàm zsh</b> — cung cấp <code>claude()</code> (tự chọn account) và <code>cx</code> (ghim account cho tab), kèm alias <code>cu</code> = <code>ccx use</code>.
+    <div class="cmd"><pre><span class="p">$ </span>echo 'eval "$(ccx init zsh)"' &gt;&gt; ~/.zshrc &amp;&amp; exec zsh</pre></div></li>
+  <li><b>Thêm account thứ hai</b> (xem <a href="#them-account">Thêm account</a>).
+    <div class="cmd"><pre><span class="p">$ </span>ccx add work</pre></div></li>
+  <li><b>Tuỳ chọn</b>: <a href="#theo-tab">hiện account trên prompt</a>, <a href="#vscode">VS Code</a>, <a href="#statusline">statusline</a>, <a href="#menubar">menu bar</a>, <a href="#ngon-ngu">ngôn ngữ</a>.</li>
+</ol>
+<p>Kiểm tra mọi thứ đã ổn:</p>
+<div class="cmd"><pre><span class="p">$ </span>ccx doctor</pre></div>
+</section>
+
+<section id="khai-niem" data-k="khái niệm profile mặc định ghim ưu tiên dùng chung riêng">
+<h2>Khái niệm: profile, mặc định, ghim</h2>
+<h3>Account được chọn theo thứ tự</h3>
+<p><b>Trong terminal</b> (khi gõ <code>claude</code>):</p>
+<div class="prio"><span class="pill">Ghim của tab — <code>cx work</code></span><span class="arrow">→</span><span class="pill">Mặc định toàn máy — <code>ccx use work</code></span><span class="arrow">→</span><span class="pill"><code>main</code></span></div>
+<p><b>Trong VS Code</b> (khi mở session Claude mới, sau <code>ccx vscode install</code>):</p>
+<div class="prio"><span class="pill">Thư mục đã gắn — <code>ccx vscode use work</code></span><span class="arrow">→</span><span class="pill">Mặc định — <code>ccx use</code></span><span class="arrow">→</span><span class="pill"><code>main</code></span></div>
+<h3>Dùng chung và riêng</h3>
+<div class="scroll"><table>
+  <tr><th>Dùng chung giữa mọi account</th><th>Riêng từng account</th></tr>
+  <tr><td><code>settings.json</code>, <code>CLAUDE.md</code>, <code>skills/</code>, <code>plugins/</code>, <code>agents/</code>, <code>commands/</code>, <code>output-styles/</code>, <code>projects/</code> (memory + lịch sử session), <code>plans/</code></td>
+      <td>Login (Keychain), <code>.claude.json</code> (thông tin account, lịch sử prompt, cache), quota usage</td></tr>
+</table></div>
+<div class="note">Session <code>claude</code> đang chạy luôn giữ account lúc khởi động. Đổi account chỉ có tác dụng với lần chạy <code>claude</code> (hoặc session VS Code) <b>tiếp theo</b>.</div>
+</section>
+
+<section id="them-account" data-k="thêm account add login đăng nhập đặt tên profile nhãn quy tắc">
+<h2>Thêm account</h2>
+<p><code>ccx add &lt;tên&gt;</code> dùng để thêm <b>một account mới</b>: tạo profile với tên bạn chọn, liên kết phần dùng chung rồi mở trình duyệt để bạn đăng nhập account Claude cho profile đó. Đăng nhập lại hay đổi account cho profile đã có thì dùng <a href="#login-logout"><code>ccx login</code></a>.</p>
+<h3>Tên profile là nhãn tự đặt</h3>
+<p>Tên chỉ để bạn gõ ngắn trong các lệnh (<code>cx bien</code>, <code>ccx use bien</code>, <code>ccx vscode use bien</code>). Nó <b>không</b> cần trùng email hay tên account Claude — account thật là account bạn đăng nhập trên trình duyệt. <code>ccx add work</code>, <code>ccx add bien</code>, <code>ccx add client-a</code> đều được.</p>
+<div class="scroll"><table>
+  <tr><th>Quy tắc</th><th>Ví dụ</th></tr>
+  <tr><td>Chỉ gồm chữ, số, <code>-</code> hoặc <code>_</code>; bắt đầu bằng chữ hoặc số</td><td><code>bien</code>, <code>client-a</code>, <code>team_2</code> ✓ · <code>my account</code>, <code>-x</code>, <code>bien.tran</code> ✗</td></tr>
+  <tr><td>Tối đa 32 ký tự</td><td></td></tr>
+  <tr><td>Không dùng <code>main</code> — đó là account sẵn có trong <code>~/.claude</code></td><td></td></tr>
+  <tr><td>Nên dùng chữ thường: ổ đĩa macOS mặc định không phân biệt hoa thường, nên <code>Work</code> và <code>work</code> sẽ trùng thư mục</td><td><code>work</code> thay vì <code>Work</code></td></tr>
+  <tr><td>Tên đã có và đang đăng nhập thì <code>ccx add</code> từ chối và gợi ý <code>ccx login &lt;tên&gt;</code> hoặc một tên khác. Tên đã có nhưng chưa đăng nhập (ví dụ lần trước huỷ) thì ccx tiếp tục đăng nhập</td><td><code>ccx add work</code> → <i>Profile work đã có và đang đăng nhập…</i></td></tr>
+</table></div>
+<p>Một account Claude cũng có thể nằm ở hai profile khác tên (ví dụ lúc <a href="#doi-ten">đổi tên</a>); hai profile đó chia chung quota.</p>
+<h3>Ví dụ</h3>
+<div class="cmd"><pre><span class="p">$ </span>ccx add work</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="g">✓</span> Tạo profile        <span class="c">~/.ccx/profiles/work</span>
+<span class="g">✓</span> Liên kết dùng chung từ <span class="c">~/.claude</span>
+<span class="d">    settings.json  skills/  plugins/  projects/  plans/</span>
+<span class="c">→</span> Mở cửa sổ InPrivate của Microsoft Edge để đăng nhập account cho profile <span class="b">work</span>…
+<span class="d">  Đăng nhập claude.ai bằng account bạn muốn gắn cho work (cửa sổ ẩn danh không dính account đang mở ở trình duyệt thường).
+  Đổi trình duyệt: --browser chrome|edge|firefox|default|none
+  (output bên dưới là của Claude Code)</span>
+Opening browser to sign in…
+Login successful.
+<span class="g">✓</span> Đăng nhập          you.work@example.com <span class="d">(pro)</span>
+<span class="g">✓</span> Keychain           <span class="d">Claude Code-credentials-ea716870</span>
+<span class="g">✓</span> Memory dùng chung  <span class="d">projects/ → ~/.claude/projects</span>
+
+Dùng ngay trong tab này:  <span class="c">cx work</span>
+Đặt làm mặc định:         <span class="c">ccx use work</span></pre></div>
+<h3>Trang đăng nhập mở trong cửa sổ ẩn danh</h3>
+<p>Trình duyệt hằng ngày thường đã đăng nhập claude.ai bằng một account; mở trang đăng nhập ở đó sẽ gắn nhầm account ấy. Vì vậy <code>ccx add</code> và <code>ccx login</code> mở trang đăng nhập trong <b>cửa sổ ẩn danh</b> — bạn đăng nhập claude.ai bằng đúng account muốn gắn cho profile.</p>
+<div class="scroll"><table>
+  <tr><th>Trình duyệt</th><th>Cửa sổ</th></tr>
+  <tr><td>Microsoft Edge</td><td>InPrivate</td></tr>
+  <tr><td>Google Chrome, Brave</td><td>Incognito / Private</td></tr>
+  <tr><td>Firefox</td><td>Private Window</td></tr>
+  <tr><td>Safari, Arc, …</td><td>Không mở ẩn danh được từ dòng lệnh → ccx dùng trình duyệt khác ở trên</td></tr>
+</table></div>
+<p>ccx dùng trình duyệt mặc định nếu nó có trong bảng; không thì lần lượt Chrome, Edge, Brave, Firefox. <code>ccx doctor</code> cho biết sẽ dùng cái nào. Đổi bằng <code>--browser</code>:</p>
+<div class="cmd"><pre><span class="p">$ </span>ccx add bien --browser chrome          <span class="p"># Chrome Incognito</span></pre></div>
+<div class="cmd"><pre><span class="p">$ </span>ccx login work --browser none          <span class="p"># chỉ in link, tự dán vào cửa sổ nào tuỳ bạn</span></pre></div>
+<div class="cmd"><pre><span class="p">$ </span>ccx login work --browser default       <span class="p"># cửa sổ thường như trước</span></pre></div>
+<p>Đặt mặc định lâu dài: <code>export CCX_BROWSER=chrome</code> trong <code>~/.zshrc</code>. Điền sẵn email cho nhanh: <code>ccx add bien --email new.account@example.com</code>.</p>
+<p>Nếu account vừa đăng nhập trùng với một profile khác, ccx cảnh báo ngay:</p>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="y">!</span> Account you.main@example.com cũng đang ở profile <span class="b">main</span> — hai profile cùng account thì chung quota.
+<span class="d">  Muốn account khác cho bien: ccx login bien --email &lt;email khác&gt; (sau khi đăng xuất account kia trên claude.ai)</span></pre></div>
+<ul>
+  <li><b>Đăng nhập bị huỷ?</b> Profile vẫn được giữ; chạy <code>ccx login work</code> để thử tiếp.</li>
+  <li><b>Thư mục profile đã có memory riêng</b> (ví dụ bạn từng chạy <code>claude</code> với thư mục đó): ccx gộp vào memory chung. File trùng tên mà khác nội dung được giữ cả hai, bản của profile đổi tên thành <code>*.from-work.md</code> để bạn gộp tay.</li>
+  <li>Đăng nhập bằng SSO hoặc điền sẵn email: <code>ccx add work --sso</code>, <code>ccx add work --email you@company.com</code> (truyền thẳng cho <code>claude auth login</code>; <code>--browser</code> thì ccx giữ lại).</li>
+</ul>
+</section>
+
+<section id="xem-danh-sach" data-k="list danh sách account ls email plan login">
+<h2>Xem danh sách account</h2>
+<div class="cmd"><pre><span class="p">$ </span>ccx list</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>claude:work</span></div><pre>   <span class="d">PROFILE  ACCOUNT                PLAN     LOGIN</span>
+<span class="y">★</span>  <span class="b">main</span>     you.main@example.com   pro      <span class="g">ok</span><span class="d"> · token còn 7 giờ</span>
+ <span class="c">●</span> <span class="b">work</span>     you.work@example.com   max 5x   <span class="g">ok</span><span class="d"> · token còn 3 giờ</span>
+   <span class="b">team</span>     you@acme.example       team     <span class="y">stale</span><span class="d"> · token hết hạn 2 giờ trước</span>
+
+<span class="d">★ mặc định (ccx use)   ● profile của tab này (cx)</span>
+<span class="d">Desktop app (Code tab): you.work@example.com = work · đổi account trong app</span></pre></div>
+<p>Lệnh này không gọi mạng. Dòng cuối chỉ hiện email của desktop app khi bạn chạy <code>ccx</code> từ trong desktop app.</p>
+<h3>Profile trùng account</h3>
+<p>Hai profile đăng nhập cùng một account Claude thì <b>chung một quota</b>, nên đổi qua lại giữa chúng không có thêm usage. <code>ccx list</code> đánh dấu và nhắc cách xử lý; <code>ccx doctor</code> cũng cảnh báo:</p>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre>   <span class="d">PROFILE  ACCOUNT                PLAN     LOGIN</span>
+   <span class="b">main</span>     you.main@example.com   pro      <span class="g">ok</span><span class="d"> · token còn 7 giờ</span><span class="y"> · trùng bien</span>
+   <span class="b">bien</span>     you.main@example.com   pro      <span class="g">ok</span><span class="d"> · token còn 7 giờ</span><span class="y"> · trùng main</span>
+<span class="y">★</span>  <span class="b">work</span>     you.work@example.com   pro      <span class="g">ok</span><span class="d"> · token còn 7 giờ</span>
+
+<span class="y">!</span> <span class="b">main</span>, <span class="b">bien</span> cùng một account (you.main@example.com) → chung quota 5 giờ / 7 ngày, đổi qua lại không có thêm quota.
+<span class="d">  Bỏ bớt: ccx remove bien · hoặc gắn account khác: ccx login bien --email &lt;email khác&gt;</span></pre></div>
+</section>
+
+<section id="login-logout" data-k="đăng nhập lại login logout đăng xuất đổi account relogin">
+<h2>Đăng nhập lại, đổi account, đăng xuất</h2>
+<p>Hai lệnh này giữ nguyên profile (tên, memory, settings, thư mục VS Code đã gắn) và chỉ thay phần login. Dùng được cho mọi profile, kể cả <code>main</code>.</p>
+<div class="scroll"><table>
+  <tr><th>Muốn</th><th>Chạy</th></tr>
+  <tr><td>Đăng nhập lại (login hỏng, token báo <i>cần đăng nhập lại</i>)</td><td><code>ccx login work</code></td></tr>
+  <tr><td>Cho profile dùng account khác</td><td><code>ccx login work --email other@example.com</code></td></tr>
+  <tr><td>Đăng xuất nhưng giữ profile</td><td><code>ccx logout work</code></td></tr>
+  <tr><td>Đăng xuất rồi đăng nhập lại cả hai account</td><td><code>ccx logout main</code>, <code>ccx logout work</code>, rồi <code>ccx login main</code>, <code>ccx login work</code></td></tr>
+  <tr><td>Bỏ hẳn account (xoá cả profile)</td><td><a href="#xoa-account"><code>ccx remove work</code></a></td></tr>
+</table></div>
+<div class="cmd"><pre><span class="p">$ </span>ccx logout work</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="g">✓</span> Đã đăng xuất <span class="b">work</span> (you.work@example.com)
+<span class="y">!</span> 1 session claude đang chạy bằng account này sẽ lỗi đăng nhập — thoát rồi mở lại sau khi đăng nhập.
+Đăng nhập lại: <span class="c">ccx login work</span><span class="d">  (giữ nguyên profile, memory, settings)</span></pre></div>
+<div class="cmd"><pre><span class="p">$ </span>ccx login work</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="d">Profile work đang đăng nhập you.work@example.com — đăng nhập lại sẽ thay login này.</span>
+<span class="c">→</span> Mở cửa sổ InPrivate của Microsoft Edge để đăng nhập account cho profile <span class="b">work</span>…
+Login successful.
+<span class="g">✓</span> Đăng nhập          other@example.com <span class="d">(max 5x)</span>
+<span class="g">✓</span> Keychain           <span class="d">Claude Code-credentials-ea716870</span>
+<span class="y">!</span> Profile <span class="b">work</span> đã đổi account: you.work@example.com → other@example.com</pre></div>
+<ul>
+  <li>Trang đăng nhập mở trong cửa sổ ẩn danh như khi <a href="#them-account">thêm account</a>; đổi bằng <code>--browser</code>.</li>
+  <li>Đăng nhập bị huỷ thì login cũ giữ nguyên.</li>
+  <li>Sau khi đăng xuất hay đổi account, các session <code>claude</code> đang chạy bằng profile đó nên được thoát và mở lại.</li>
+  <li><code>ccx logout main</code> làm mọi chỗ đang dùng <code>main</code> (tab chưa ghim, VS Code theo mặc định) cần đăng nhập lại. Desktop app không bị ảnh hưởng vì dùng login riêng.</li>
+  <li>Đừng gõ <code>claude auth logout</code> trần: nó đăng xuất account mà tab đó đang dùng, có thể không phải account bạn định.</li>
+</ul>
+</section>
+
+<section id="xem-usage" data-k="usage quota 5 giờ 7 ngày opus bảng locked n/a">
+<h2>Xem usage của mọi account</h2>
+<div class="cmd"><pre><span class="p">$ </span>ccx usage</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="d">                  5 GIỜ                          7 NGÀY                         OPUS 7D</span>
+<span class="y">★</span>  <span class="b">main</span>   <span class="d">pro</span>      <span class="y">████████</span><span class="d">░░</span>  <span class="y">78%</span><span class="d">  ↻ 14:20</span>       <span class="g">██</span><span class="d">░░░░░░░░</span>  <span class="g">22%</span><span class="d">  ↻ T5 29/10</span>     <span class="d">—</span>
+ <span class="c">●</span> <span class="b">work</span>   <span class="d">max 5x</span>   <span class="g">█</span><span class="d">░░░░░░░░░</span>  <span class="g">12%</span><span class="d">  ↻ 16:05</span>       <span class="g">████</span><span class="d">░░░░░░</span>  <span class="g">40%</span><span class="d">  ↻ CN 26/10</span>   <span class="g">█</span><span class="d">░░░</span>  <span class="g">18%</span>
+   <span class="b">team</span>   <span class="d">team</span>     <span class="y">stale</span><span class="d"> · token hết hạn 2 giờ trước · số cũ lúc 21:10: 5h 5% · 7d 96%</span>
+
+<span class="d">Đang chạy: </span>main ×1<span class="d"> · </span>work ×2<span class="d"> · </span>desktop ×1
+<span class="y">!</span> 1 profile stale. Làm mới: <span class="c">ccx usage --refresh</span><span class="d">  hoặc  </span><span class="c">ccx refresh team</span>
+<span class="d">Cập nhật 23:41 · cache 60s</span></pre></div>
+<div class="scroll"><table>
+  <tr><th>Bạn thấy</th><th>Nghĩa là</th><th>Làm gì</th></tr>
+  <tr><td>Thanh <span class="g" style="color:#1a7f37">xanh</span> / <span style="color:#9a6700">vàng</span> / <span style="color:#cf222e">đỏ</span></td><td>&lt; 60% / 60–84% / ≥ 85%</td><td>Đỏ thì cân nhắc <a href="#auto">đổi account</a></td></tr>
+  <tr><td><code>↻ 14:20</code>, <code>↻ mai 04:20</code>, <code>↻ T5 29/10</code></td><td>Giờ quota được làm mới</td><td>—</td></tr>
+  <tr><td><code>stale</code></td><td>Token của account đã hết hạn (sống khoảng 8 giờ), đang hiện số cũ</td><td><a href="#token-stale">Làm mới token</a></td></tr>
+  <tr><td><span class="inv">LOCKED</span></td><td>Đã chạm giới hạn 5 giờ hoặc 7 ngày</td><td>Chờ tới giờ mở lại, hoặc <code>ccx use --auto</code></td></tr>
+  <tr><td><code>n/a</code></td><td>Không gọi được API usage (mạng, hoặc API đã đổi)</td><td><code>ccx doctor</code></td></tr>
+  <tr><td><code>chưa đăng nhập</code> / <code>cần đăng nhập lại</code></td><td>Profile chưa có login, hoặc login quá cũ</td><td><code>ccx add &lt;tên&gt;</code></td></tr>
+  <tr><td><code>Đang chạy: work ×2</code></td><td>Số session <code>claude</code> đang mở theo từng account (terminal, VS Code, desktop)</td><td>—</td></tr>
+</table></div>
+<p>Kết quả được cache 60 giây, nên gọi liên tục cũng không tốn gì.</p>
+</section>
+
+<section id="doi-mac-dinh" data-k="đổi mặc định use default cu">
+<h2>Đổi account mặc định</h2>
+<div class="cmd"><pre><span class="p">$ </span>ccx use work</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="g">✓</span> Mặc định: <span class="b">main</span> → <span class="b">work</span><span class="d"> (you.work@example.com)</span>
+<span class="d">  Áp dụng: tab chưa ghim + terminal mới, ở lần gọi claude tiếp theo</span>
+<span class="d">  Tab đã ghim bằng cx và session claude đang chạy giữ nguyên account.</span>
+<span class="d">  VS Code: session mới cũng đổi theo, trừ thư mục đã gắn bằng ccx vscode use.</span></pre></div>
+<p>Viết tắt: <code>cu work</code>. Gõ sai tên thì ccx gợi ý tên gần đúng (<code>ccx use wrok</code> → <i>Ý bạn là work?</i>).</p>
+</section>
+
+<section id="auto" data-k="auto tự chọn quota còn nhiều">
+<h2>Tự chọn account còn quota</h2>
+<p>Chọn account có % 5 giờ thấp nhất, bỏ qua account bị khoá, stale hoặc đã dùng ≥ 90% của 7 ngày.</p>
+<div class="cmd"><pre><span class="p">$ </span>ccx use --auto</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre>  <span class="d">         5 GIỜ    7 NGÀY</span>
+  main      <span class="y"> 78%</span>     <span class="g"> 22%</span>
+  <span class="b">work</span>      <span class="g"> 12%</span>     <span class="g"> 40%</span>     <span class="g">← chọn: 5 giờ còn nhiều nhất</span>
+  team      <span class="g">  5%</span>     <span class="r"> 96%</span>     <span class="d">bỏ qua: 7 ngày gần chạm giới hạn</span>
+
+<span class="g">✓</span> Mặc định: <span class="b">main</span> → <span class="b">work</span><span class="d"> (you.work@example.com)</span></pre></div>
+</section>
+
+<section id="theo-tab" data-k="tab cx ghim pin terminal song song prompt starship rprompt">
+<h2>Mỗi tab một account</h2>
+<p><code>cx</code> chỉ đổi account cho <b>tab hiện tại</b>; các tab khác không bị ảnh hưởng. Đây là cách chạy nhiều account cùng lúc.</p>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>Tab 1 — claude:main</span></div><pre><span class="g">~/api</span> ❯ cx main
+<span class="c">●</span> Tab này dùng <span class="b">main</span><span class="d"> (you.main@example.com) · chỉ tab này</span>
+<span class="g">~/api</span> ❯ claude</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>Tab 2 — claude:work</span></div><pre><span class="g">~/web</span> ❯ cx work
+<span class="c">●</span> Tab này dùng <span class="b">work</span><span class="d"> (you.work@example.com) · chỉ tab này</span>
+<span class="g">~/web</span> ❯ claude</pre></div>
+<div class="scroll"><table>
+  <tr><th>Lệnh</th><th>Việc</th></tr>
+  <tr><td><code>cx work</code></td><td>Ghim tab này vào <code>work</code>; tiêu đề tab đổi thành <code>claude:work</code></td></tr>
+  <tr><td><code>cx</code></td><td>Tab này đang dùng account nào</td></tr>
+  <tr><td><code>cx -</code></td><td>Bỏ ghim, tab quay về theo mặc định</td></tr>
+</table></div>
+<h3>Hiện account trên prompt</h3>
+<p>Không dùng Starship: ccx tự hiện <code>[work]</code> bên phải prompt (tắt bằng <code>export CCX_RPROMPT=0</code>). Dùng Starship: thêm vào <code>~/.config/starship.toml</code>, đặt <code>right_format</code> <b>trước</b> bảng <code>[...]</code> đầu tiên:</p>
+<div class="cmd"><pre>right_format = "${env_var.CCX_SHOW}"
+
+[env_var.CCX_SHOW]
+format = "[\\[claude:$env_value\\]]($style)"
+style = "dimmed"</pre></div>
+</section>
+
+<section id="tab-moi" data-k="tab mới iterm terminal mở cửa sổ">
+<h2>Mở tab mới đã ghim account</h2>
+<div class="cmd"><pre><span class="p">$ </span>ccx tab work</pre></div>
+<p>Có iTerm2 thì mở tab mới trong iTerm2, không thì mở cửa sổ Terminal mới. Tab đó tự chạy <code>cx work</code>.</p>
+</section>
+
+<section id="chay-mot-lan" data-k="run chạy một lần print -p script">
+<h2>Chạy một lần bằng account khác</h2>
+<p>Không đổi mặc định, không đổi ghim của tab. Mọi thứ sau <code>--</code> được truyền thẳng cho <code>claude</code>.</p>
+<div class="cmd"><pre><span class="p">$ </span>ccx run team -- -p "tóm tắt README trong 3 dòng"</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>claude:work</span></div><pre><span class="d">→ team (you@acme.example) · chạy một lần, tab vẫn ghim work</span>
+ccx là công cụ quản lý nhiều account Claude trên một máy…</pre></div>
+<p>Dòng <code>→ team …</code> in ra stderr, nên <code>ccx run team -- -p "…" &gt; out.txt</code> chỉ ghi câu trả lời. Gọi từ trong session desktop app cũng được: ccx tự bỏ các biến môi trường của desktop để không bị dính account của app.</p>
+</section>
+
+<section id="het-quota" data-k="hết quota giới hạn limit locked chuyển">
+<h2>Sắp hết quota thì làm gì</h2>
+<ol>
+  <li>Xem account nào còn nhiều: <code>ccx usage</code>.</li>
+  <li>Cho cả máy: <code>ccx use --auto</code>. Cho riêng tab đang làm: <code>cx &lt;account khác&gt;</code>.</li>
+  <li>Thoát session <code>claude</code> hiện tại rồi mở lại (session cũ giữ account cũ). Muốn tiếp tục đúng cuộc trò chuyện: xem <a href="#resume">Resume</a>.</li>
+</ol>
+<p>Nếu đã bật <a href="#statusline">statusline</a>, Claude Code tự gợi ý khi 5 giờ ≥ 85%: <code>work · 5h 93% · 7d 40% · ccx use --auto → main</code>.</p>
+</section>
+
+<section id="token-stale" data-k="token stale hết hạn refresh làm mới">
+<h2>Token hết hạn (stale)</h2>
+<p>Token của mỗi account sống khoảng 8 giờ. Account lâu không dùng sẽ hiện <code>stale</code> trong usage. ccx không tự làm mới token (để không làm hỏng login của Claude Code), mà nhờ chính Claude Code làm bằng một prompt Haiku rất ngắn (tốn rất ít usage):</p>
+<div class="cmd"><pre><span class="p">$ </span>ccx refresh team          <span class="p"># một account</span></pre></div>
+<div class="cmd"><pre><span class="p">$ </span>ccx usage --refresh       <span class="p"># mọi account stale, rồi in bảng</span></pre></div>
+<p>Token còn hạn thì <code>ccx refresh</code> không làm gì (thêm <code>--force</code> để vẫn làm). Chỉ cần mở <code>claude</code> bằng account đó một lần là token cũng được làm mới.</p>
+</section>
+
+<section id="resume" data-k="resume tiếp tục session continue account khác">
+<h2>Resume session bằng account khác</h2>
+<p>Vì lịch sử session (<code>projects/</code>) dùng chung, bạn có thể tiếp tục một cuộc trò chuyện bắt đầu bằng account A khi đang dùng account B — hữu ích khi A hết quota giữa chừng:</p>
+<div class="cmd"><pre><span class="p">$ </span>cx work &amp;&amp; claude --resume</pre></div>
+<div class="cmd"><pre><span class="p">$ </span>ccx run work -- --continue</pre></div>
+</section>
+
+<section id="memory" data-k="memory dùng chung tách merge gộp claude.md">
+<h2>Memory dùng chung</h2>
+<p>Auto-memory của Claude Code nằm trong <code>~/.claude/projects/&lt;project&gt;/memory/</code>. Mọi profile trỏ vào cùng chỗ đó, nên account nào ghi memory thì account khác thấy ở session sau. <code>~/.claude/CLAUDE.md</code> cũng dùng chung.</p>
+<div class="cmd"><pre><span class="p">$ </span>ccx memory</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="d">Thư mục       </span>~/work/api
+<span class="d">Memory        </span><span class="c">~/.claude/projects/-Users-you-work-api/memory/</span><span class="d">  (11 file · MEMORY.md 11 dòng)</span>
+<span class="d">CLAUDE.md     </span><span class="c">~/.claude/CLAUDE.md</span>
+
+  <span class="b">main</span>      ~/.claude                         <span class="g">✓ gốc</span>
+  <span class="b">work</span>      projects → ~/.claude/projects     <span class="g">✓ chung</span>
+  <span class="b">team</span>      projects/ (thư mục thật)          <span class="r">✗ bị tách</span><span class="d"> · 3 file chỉ team thấy</span>
+  <span class="b">desktop</span>   ~/.claude (Code tab)              <span class="g">✓ chung</span>
+
+Gộp lại: <span class="c">ccx doctor --fix</span></pre></div>
+<p>Memory bị tách khi có gì đó tạo thư mục <code>projects/</code> thật trong profile thay cho symlink. <code>ccx doctor --fix</code> gộp lại; file trùng tên khác nội dung được giữ cả hai (<code>*.from-team.md</code>).</p>
+<div class="note">Hai account cùng sửa <code>MEMORY.md</code> của cùng một project đúng cùng lúc có thể làm mất một dòng index. <code>ccx doctor</code> báo file memory nào không có dòng trong <code>MEMORY.md</code>.</div>
+</section>
+
+<section id="vscode" data-k="vscode vs code extension cursor windsurf thư mục project gắn wrapper">
+<h2>VS Code extension</h2>
+<p>Extension Claude Code trong VS Code dùng được account của ccx. Cài một lần:</p>
+<div class="cmd"><pre><span class="p">$ </span>ccx vscode install</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="g">✓</span> Wrapper         <span class="c">~/.ccx/vscode-wrapper.sh</span>
+<span class="g">✓</span> Code            đã đặt <span class="c">claudeCode.claudeProcessWrapper</span><span class="d">  (sao lưu: ~/.ccx/backups/vscode-Code-settings-….json)</span>
+<span class="d">– Cursor          không có extension Claude Code — bỏ qua (--all để cài vẫn)</span>
+
+Session Claude mới trong VS Code ở thư mục này sẽ dùng: <span class="b">main</span><span class="d"> (you.main@example.com) · mặc định</span>
+<span class="d">Chưa thấy đổi thì chạy "Developer: Reload Window" trong VS Code. Session đang mở giữ account cũ.</span></pre></div>
+<h3>Mỗi project một account</h3>
+<div class="cmd"><pre><span class="p">$ </span>cd ~/work/client-a &amp;&amp; ccx vscode use work</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="g">✓</span> VS Code ở <span class="c">~/work/client-a</span> dùng <span class="b">work</span><span class="d"> (you.work@example.com)</span>
+<span class="d">  Áp dụng cho session Claude mở sau, kể cả thư mục con.</span></pre></div>
+<div class="scroll"><table>
+  <tr><th>Lệnh</th><th>Việc</th></tr>
+  <tr><td><code>ccx vscode use work</code></td><td>Gắn <code>work</code> cho thư mục hiện tại và thư mục con</td></tr>
+  <tr><td><code>ccx vscode use work --dir ~/x</code></td><td>Gắn cho thư mục khác</td></tr>
+  <tr><td><code>ccx vscode use -</code></td><td>Bỏ gắn, thư mục quay về theo mặc định</td></tr>
+  <tr><td><code>ccx vscode status</code></td><td>Thư mục này dùng account nào, editor nào đã cài, danh sách thư mục đã gắn</td></tr>
+  <tr><td><code>ccx vscode install --all</code></td><td>Cài cả vào editor chưa có extension</td></tr>
+  <tr><td><code>ccx vscode install --force</code></td><td>Thay wrapper của công cụ khác</td></tr>
+  <tr><td><code>ccx vscode uninstall</code></td><td>Gỡ setting, VS Code dùng lại login mặc định</td></tr>
+</table></div>
+<ul>
+  <li>Hỗ trợ VS Code, VS Code Insiders, Cursor, Windsurf, VSCodium — chỉ những editor có cài extension Claude Code.</li>
+  <li><code>settings.json</code> có comment thì ccx không ghi đè mà in ra dòng để bạn tự thêm.</li>
+  <li>Đổi account (bằng <code>ccx use</code> hay <code>ccx vscode use</code>) rồi mở <b>session Claude mới</b>; session đang mở giữ account cũ.</li>
+</ul>
+</section>
+
+<section id="desktop" data-k="desktop app code tab claude app">
+<h2>Desktop app (Code tab)</h2>
+<div class="warn">Desktop app <b>không đổi theo ccx</b>. App tự gắn login của chính nó vào mỗi session, nên muốn đổi account thì sign out / sign in ngay trong app.</div>
+<ul>
+  <li>Memory vẫn dùng chung: desktop app đọc và ghi <code>~/.claude</code> như profile <code>main</code>.</li>
+  <li>Chạy <code>ccx list</code> từ trong desktop app để biết app đang dùng account nào và có trùng profile nào không (cùng account thì cùng chia quota).</li>
+  <li><code>ccx usage</code> đếm session của desktop app ở dòng <code>Đang chạy: desktop ×N</code>.</li>
+</ul>
+</section>
+
+<section id="statusline" data-k="statusline status line dòng trạng thái claude code">
+<h2>Statusline trong Claude Code</h2>
+<p>Hiện account và usage ngay dưới ô nhập của Claude Code. Thêm vào <code>~/.claude/settings.json</code> (file này dùng chung nên mọi profile đều có):</p>
+<div class="cmd"><pre>"statusLine": { "type": "command", "command": "ccx statusline" }</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>claude</span></div><pre><span class="d">────────────────────────────────────────────────────────────────</span>
+<span class="b">&gt;</span>
+<span class="d">────────────────────────────────────────────────────────────────</span>
+  <span class="b">work</span><span class="d"> · </span>5h <span class="g">42%</span><span class="d"> · </span>7d <span class="g">18%</span><span class="d"> · ↻ 14:20</span></pre></div>
+<p>Các dạng khác: <code>work · 5h 93% · … · ccx use --auto → main</code> (gần hết), <code>team · stale · ccx refresh team</code>, <code>main · LOCKED · mở lại 14:20 · cx work</code>. Statusline chỉ đọc cache và tự cập nhật nền, không làm chậm Claude Code.</p>
+<div class="note">Nếu đã có statusline khác (ví dụ của công cụ khác), đừng ghi đè — <code>ccx doctor</code> sẽ cho biết đang dùng statusline nào.</div>
+</section>
+
+<section id="menubar" data-k="menu bar swiftbar thanh menu">
+<h2>Menu bar (SwiftBar)</h2>
+<p>Hiện account mặc định và % 5 giờ trên thanh menu, bấm để đổi account, mở tab mới, làm mới token. Cần <a href="https://github.com/swiftbar/SwiftBar">SwiftBar</a>.</p>
+<div class="cmd"><pre><span class="p">$ </span>brew install --cask swiftbar</pre></div>
+<div class="cmd"><pre><span class="p">$ </span>cp "$(ccx init swiftbar)" "&lt;thư mục plugin SwiftBar&gt;/ccx.30s.sh" &amp;&amp; chmod +x "&lt;thư mục plugin SwiftBar&gt;/ccx.30s.sh"</pre></div>
+<p>Plugin làm mới mỗi 30 giây. Menu có: mỗi account một dòng (5h / 7d), <i>Auto pick</i>, <i>Mở tab với…</i>, <i>Làm mới tất cả</i>, <i>ccx doctor…</i>.</p>
+</section>
+
+<section id="json" data-k="json script tự động hoá automation">
+<h2>Dùng trong script (JSON)</h2>
+<div class="cmd"><pre><span class="p">$ </span>ccx usage --json | jq '.profiles[] | {name, state, five: .fiveHour.pct}'</pre></div>
+<p>JSON có <code>updatedAt</code>, <code>default</code> và với mỗi profile: <code>name</code>, <code>email</code>, <code>plan</code>, <code>state</code> (<code>ok</code>, <code>locked</code>, <code>stale</code>, <code>relogin</code>, <code>nologin</code>, <code>denied</code>, <code>na</code>), <code>running</code>, <code>fiveHour</code> / <code>sevenDay</code> / <code>opus7d</code> / <code>sonnet7d</code> (<code>pct</code>, <code>resetsAt</code>, <code>locked</code>), <code>tokenExpiresAt</code>, <code>error</code>. Không bao giờ chứa token.</p>
+<p><code>ccx usage --quiet</code> chỉ cập nhật cache, không in gì — hợp cho cron.</p>
+</section>
+
+<section id="doctor" data-k="doctor kiểm tra sửa lỗi fix keychain prune mồ côi">
+<h2>Kiểm tra &amp; sửa lỗi (doctor)</h2>
+<div class="cmd"><pre><span class="p">$ </span>ccx doctor</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="g">✓</span> macOS · Keychain đọc được
+<span class="g">✓</span> claude 2.1.236 <span class="d">(/opt/homebrew/bin/claude)</span>
+<span class="g">✓</span> Hàm zsh <span class="c">claude()</span> / <span class="c">cx</span> đã nạp<span class="d"> (~/.zshrc)</span>
+<span class="r">✗</span> work: <span class="c">skills</span> → ~/.claude/skills <span class="r">chưa có</span><span class="d">  · --fix: tạo lại symlink</span>
+<span class="y">!</span> 3 Keychain entry không thuộc profile nào (login cũ):
+    <span class="d">Claude Code-credentials-15ee1582</span>   pro   <span class="d">hết hạn 6/10/2026</span>
+<span class="d">    Xoá: ccx doctor --prune-keychain (hỏi từng cái)</span>
+<span class="g">✓</span> Usage endpoint trả 200<span class="d"> (main)</span>
+<span class="g">✓</span> VS Code wrapper <span class="d">(Code)</span>
+
+Sửa tự động các lỗi <span class="r">✗</span>: <span class="c">ccx doctor --fix</span></pre></div>
+<ul>
+  <li><code>ccx doctor --fix</code>: tạo lại symlink hỏng, gộp memory bị tách.</li>
+  <li><code>ccx doctor --prune-keychain</code>: xoá login cũ trong Keychain (thường do từng dùng <code>CLAUDE_CONFIG_DIR</code> ở thư mục đã xoá), hỏi từng cái.</li>
+  <li>Doctor còn kiểm: file memory thiếu dòng trong <code>MEMORY.md</code>, statusline, SwiftBar, wrapper VS Code có phải bản mới nhất.</li>
+</ul>
+</section>
+
+<section id="xoa-account" data-k="xoá account remove rm">
+<h2>Xoá account</h2>
+<div class="cmd"><pre><span class="p">$ </span>ccx remove work</pre></div>
+<p>Xoá thư mục profile, login trong Keychain và các thư mục VS Code đang gắn với profile đó; phải gõ lại tên để xác nhận (hoặc <code>--yes</code>). Chỉ muốn đăng xuất mà giữ profile thì dùng <a href="#login-logout"><code>ccx logout</code></a>. Memory, settings, skills dùng chung <b>không</b> bị đụng. Nếu profile đang có memory bị tách, ccx từ chối và bảo chạy <code>ccx doctor --fix</code> trước để không mất gì. Không xoá được <code>main</code>.</p>
+</section>
+
+<section id="doi-ten" data-k="đổi tên profile rename tên mới tên cũ">
+<h2>Đổi tên profile</h2>
+<p>ccx chưa có lệnh đổi tên, và không đổi tên được bằng cách đổi tên thư mục: Claude Code đặt tên login trong Keychain theo đường dẫn thư mục profile, nên thư mục mới sẽ không thấy login cũ. Cách làm là <b>thêm profile tên mới rồi xoá profile tên cũ</b>. Ví dụ đổi <code>work</code> thành <code>bien</code>:</p>
+<ol class="steps">
+  <li><b>Thêm profile tên mới, đăng nhập lại cùng account</b> (điền sẵn email cho nhanh):
+    <div class="cmd"><pre><span class="p">$ </span>ccx add bien --email you.work@example.com</pre></div></li>
+  <li><b>Chuyển những chỗ đang dùng tên cũ sang tên mới</b> — xem trước bằng <code>ccx list</code> (★ là mặc định) và <code>ccx vscode status</code> (danh sách thư mục đã gắn):
+    <div class="scroll"><table>
+      <tr><th>Nếu đang…</th><th>Chạy</th></tr>
+      <tr><td><code>work</code> là mặc định (★)</td><td><code>ccx use bien</code></td></tr>
+      <tr><td>Có thư mục VS Code gắn <code>work</code></td><td><code>ccx vscode use bien --dir &lt;thư mục&gt;</code> cho từng thư mục</td></tr>
+      <tr><td>Có tab đang ghim <code>cx work</code></td><td><code>cx bien</code> trong tab đó</td></tr>
+      <tr><td>Starship / script có ghi cứng chữ <code>work</code></td><td>Sửa thành <code>bien</code></td></tr>
+    </table></div></li>
+  <li><b>Xoá profile tên cũ</b> (gõ lại <code>work</code> để xác nhận):
+    <div class="cmd"><pre><span class="p">$ </span>ccx remove work</pre></div></li>
+</ol>
+<ul>
+  <li><b>Không mất gì quan trọng:</b> memory, lịch sử session, settings, skills nằm trong phần dùng chung <code>~/.claude</code>. Quota cũng không đổi vì vẫn là cùng một account.</li>
+  <li><b>Mất:</b> lịch sử prompt riêng (phím ↑ trong <code>claude</code>) của profile cũ, vì nó nằm trong thư mục profile, không thuộc phần dùng chung.</li>
+  <li>Nếu <code>work</code> đang là mặc định mà bạn quên bước 2, xoá xong mặc định tự quay về <code>main</code>. Thư mục VS Code còn gắn <code>work</code> sẽ bị bỏ qua (dùng mặc định) và <code>ccx vscode status</code> báo <i>profile không còn</i>.</li>
+  <li>Session <code>claude</code> đang chạy bằng <code>work</code> vẫn chạy tiếp tới khi token hết hạn; nên thoát và mở lại bằng <code>bien</code>.</li>
+</ul>
+</section>
+
+<section id="ngon-ngu" data-k="ngôn ngữ language tiếng việt english lang">
+<h2>Ngôn ngữ</h2>
+<p>Tiếng Việt khi <code>LANG</code> bắt đầu bằng <code>vi</code>, còn lại là tiếng Anh. Ép ngôn ngữ trong <code>~/.zshrc</code>:</p>
+<div class="cmd"><pre>export CCX_LANG=vi   <span class="p"># hoặc en</span></pre></div>
+<p>Áp dụng cho mọi output: terminal, statusline, menu bar, thông báo của hàm zsh.</p>
+</section>
+
+<section id="go-cai-dat" data-k="gỡ cài đặt uninstall xoá ccx hoàn toàn remove tất cả">
+<h2>Gỡ ccx hoàn toàn</h2>
+<div class="cmd"><pre><span class="p">$ </span>ccx uninstall</pre></div>
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="b">Gỡ toàn bộ ccx khỏi máy này?</span>
+  • Xoá profile <span class="b">work</span> (you.work@example.com) và login trong Keychain
+  • Gỡ wrapper khỏi settings của Code
+  • Xoá <span class="c">~/.ccx</span> (mặc định, thư mục VS Code đã gắn, cache usage, bản sao lưu settings)
+  • <span class="g">KHÔNG</span> đụng ~/.claude: account main (vẫn đăng nhập), memory, settings, lịch sử session
+<span class="d">  Memory còn riêng trong profile nào sẽ được gộp vào ~/.claude trước khi xoá.</span>
+Gõ "uninstall" để xác nhận: uninstall
+<span class="g">✓</span> Đã xoá profile work
+<span class="g">✓</span> Code            đã gỡ <span class="c">claudeCode.claudeProcessWrapper</span>
+<span class="g">✓</span> Đã xoá ~/.ccx
+
+Còn lại bạn tự làm:
+  • Xoá các dòng sau:
+<span class="d">      ~/.zshrc:152  export CCX_LANG=vi
+      ~/.zshrc:153  eval "$(ccx init zsh)"
+      ~/.config/starship.toml:17  right_format = "${env_var.CCX_SHOW}"</span>
+  • Xoá plugin SwiftBar ccx.30s.sh nếu đã cài
+  • Gỡ lệnh: <span class="c">npm uninstall -g claude-tabs</span></pre></div>
+<ul>
+  <li>Xoá mọi profile (thư mục + login trong Keychain), gỡ wrapper khỏi VS Code, xoá toàn bộ <code>~/.ccx</code>. Phải gõ <code>uninstall</code> để xác nhận (hoặc <code>--yes</code>).</li>
+  <li><code>~/.claude</code> giữ nguyên: account <code>main</code> vẫn đăng nhập, memory, settings, lịch sử session còn đủ. Memory còn nằm riêng trong profile nào được gộp vào <code>~/.claude</code> trước khi xoá.</li>
+  <li>Thêm <code>--logout-main</code> nếu muốn đăng xuất cả <code>main</code>.</li>
+  <li>ccx không tự sửa <code>~/.zshrc</code>, <code>starship.toml</code>, <code>settings.json</code>; nó in ra đúng các dòng còn nhắc tới ccx để bạn xoá.</li>
+  <li>Login cũ trong Keychain không thuộc profile nào (do công cụ khác hay lần thử cũ) không bị đụng; muốn dọn thì chạy <code>ccx doctor --prune-keychain</code> <b>trước</b> khi gỡ.</li>
+</ul>
+</section>
+
+<section id="lenh" data-k="bảng lệnh tra cứu commands reference">
+<h2>Bảng lệnh</h2>
+<div class="scroll"><table>
+  <tr><th>Lệnh</th><th>Việc</th><th>Tuỳ chọn</th></tr>
+  <tr><td><code>ccx list</code> (<code>ls</code>, hoặc chỉ <code>ccx</code>)</td><td>Danh sách account</td><td>—</td></tr>
+  <tr><td><code>ccx add &lt;tên&gt;</code></td><td>Thêm account mới (tên: chữ, số, <code>-</code>, <code>_</code>, ≤ 32 ký tự, khác <code>main</code>)</td><td><code>--browser</code>, <code>--email</code>, <code>--sso</code></td></tr>
+  <tr><td><code>ccx login &lt;tên&gt;</code></td><td>Đăng nhập lại / đổi account cho profile</td><td><code>--browser</code>, <code>--email</code>, <code>--sso</code></td></tr>
+  <tr><td><code>ccx logout &lt;tên&gt;</code></td><td>Đăng xuất, giữ profile</td><td>—</td></tr>
+  <tr><td><code>ccx remove &lt;tên&gt;</code> (<code>rm</code>)</td><td>Xoá account (profile + login + thư mục VS Code đã gắn)</td><td><code>--yes</code></td></tr>
+  <tr><td><code>ccx uninstall</code></td><td>Gỡ toàn bộ ccx</td><td><code>--yes</code>, <code>--logout-main</code></td></tr>
+  <tr><td><code>ccx use &lt;tên&gt;</code> / <code>cu</code></td><td>Đổi mặc định</td><td><code>--auto</code></td></tr>
+  <tr><td><code>cx &lt;tên&gt;</code> · <code>cx</code> · <code>cx -</code></td><td>Ghim tab / xem / bỏ ghim</td><td>—</td></tr>
+  <tr><td><code>ccx tab &lt;tên&gt;</code></td><td>Mở tab mới đã ghim</td><td>—</td></tr>
+  <tr><td><code>ccx run &lt;tên&gt; -- &lt;args&gt;</code></td><td>Chạy <code>claude</code> một lần</td><td>mọi tham số của <code>claude</code></td></tr>
+  <tr><td><code>ccx usage</code></td><td>Usage mọi account</td><td><code>--refresh</code>, <code>--json</code>, <code>--quiet</code>, <code>--swiftbar</code></td></tr>
+  <tr><td><code>ccx refresh &lt;tên&gt;</code></td><td>Làm mới token</td><td><code>--force</code></td></tr>
+  <tr><td><code>ccx memory</code></td><td>Memory của thư mục hiện tại</td><td>—</td></tr>
+  <tr><td><code>ccx vscode install</code></td><td>Cài wrapper cho VS Code</td><td><code>--all</code>, <code>--force</code></td></tr>
+  <tr><td><code>ccx vscode use &lt;tên&gt;|-</code></td><td>Gắn / bỏ gắn account cho thư mục</td><td><code>--dir &lt;thư mục&gt;</code></td></tr>
+  <tr><td><code>ccx vscode status</code> · <code>uninstall</code></td><td>Trạng thái / gỡ</td><td>—</td></tr>
+  <tr><td><code>ccx doctor</code></td><td>Kiểm tra cấu hình</td><td><code>--fix</code>, <code>--prune-keychain</code></td></tr>
+  <tr><td><code>ccx statusline</code></td><td>Dòng cho statusLine của Claude Code</td><td>—</td></tr>
+  <tr><td><code>ccx init zsh</code> · <code>ccx init swiftbar</code></td><td>In hàm zsh / đường dẫn plugin menu bar</td><td>—</td></tr>
+  <tr><td><code>ccx help</code></td><td>Trợ giúp</td><td>—</td></tr>
+</table></div>
+<h3>Biến môi trường</h3>
+<div class="scroll"><table>
+  <tr><th>Biến</th><th>Việc</th></tr>
+  <tr><td><code>CCX_LANG</code></td><td><code>vi</code> hoặc <code>en</code>, ép ngôn ngữ</td></tr>
+  <tr><td><code>CCX_BROWSER</code></td><td>Trình duyệt mở trang đăng nhập: <code>auto</code> (mặc định, cửa sổ ẩn danh), <code>chrome</code>, <code>edge</code>, <code>brave</code>, <code>firefox</code>, <code>default</code>, <code>none</code></td></tr>
+  <tr><td><code>CCX_PROFILE</code></td><td>Account của tab (do <code>cx</code> đặt; đặt tay cũng được)</td></tr>
+  <tr><td><code>CCX_RPROMPT</code></td><td><code>0</code> để tắt <code>[account]</code> bên phải prompt (khi không dùng Starship)</td></tr>
+  <tr><td><code>CCX_SHOW</code></td><td>Account đang dùng, cập nhật trước mỗi prompt (cho Starship)</td></tr>
+  <tr><td><code>NO_COLOR</code> / <code>FORCE_COLOR</code></td><td>Tắt / bật màu</td></tr>
+</table></div>
+</section>
+
+<section id="file" data-k="file thư mục lưu ở đâu ccx layout backup">
+<h2>ccx lưu gì ở đâu</h2>
+<div class="scroll"><table>
+  <tr><th>Đường dẫn</th><th>Nội dung</th></tr>
+  <tr><td><code>~/.ccx/profiles/&lt;tên&gt;/</code></td><td>Thư mục config của mỗi account (symlink tới <code>~/.claude</code> + <code>.claude.json</code> riêng)</td></tr>
+  <tr><td><code>~/.ccx/profiles.json</code></td><td>Danh sách profile và tên Keychain entry của mỗi cái</td></tr>
+  <tr><td><code>~/.ccx/current</code></td><td>Account mặc định</td></tr>
+  <tr><td><code>~/.ccx/usage-cache.json</code></td><td>Cache usage (chỉ số %, giờ reset)</td></tr>
+  <tr><td><code>~/.ccx/vscode-wrapper.sh</code>, <code>~/.ccx/vscode-folders</code></td><td>Wrapper VS Code và danh sách thư mục đã gắn</td></tr>
+  <tr><td><code>~/.ccx/backups/</code></td><td>Bản sao settings VS Code trước khi ccx sửa</td></tr>
+  <tr><td><code>~/.ccx/merge-&lt;tên&gt;-&lt;ngày&gt;.log</code></td><td>Danh sách file bị trùng khi gộp memory</td></tr>
+  <tr><td>Keychain: <code>Claude Code-credentials-xxxxxxxx</code></td><td>Login của mỗi account (do Claude Code tạo; <code>main</code> là <code>Claude Code-credentials</code>)</td></tr>
+</table></div>
+<p>Token chỉ được đọc vào bộ nhớ khi cần, không bao giờ được ghi ra file hay in ra màn hình.</p>
+</section>
+
+<section id="su-co" data-k="sự cố lỗi troubleshoot faq permission denied keychain reload">
+<h2>Xử lý sự cố</h2>
+<details><summary><code>zsh: permission denied: ccx</code></summary>
+<p>Cài từ mã nguồn mà build lại bằng tay: chạy <code>npm run build</code> (script build tự cấp quyền chạy), hoặc <code>chmod +x dist/cli.js</code>.</p></details>
+<details><summary><code>cx</code> hoặc <code>claude()</code> không có tác dụng</summary>
+<p>Hàm zsh chưa được nạp ở tab này: <code>source ~/.zshrc</code> hoặc mở tab mới. Kiểm bằng <code>whence -w cx</code> (phải ra <code>cx: function</code>). <code>ccx doctor</code> cũng báo nếu <code>~/.zshrc</code> chưa có dòng nạp.</p></details>
+<details><summary>Đổi account rồi mà Claude vẫn dùng account cũ</summary>
+<p>Session đang chạy giữ account lúc khởi động — thoát rồi mở lại <code>claude</code>. Kiểm account thật bằng <code>/status</code> trong Claude Code. Tab đã ghim bằng <code>cx</code> thì <code>ccx use</code> không đổi tab đó (<code>cx -</code> để bỏ ghim).</p></details>
+<details><summary>VS Code chưa đổi account</summary>
+<p>Chạy "Developer: Reload Window", rồi mở <b>session Claude mới</b>. Kiểm bằng <code>ccx vscode status</code> (editor phải là <i>đã cài wrapper</i>) và <code>/status</code> trong extension. Nếu thư mục đã gắn bằng <code>ccx vscode use</code> thì nó thắng account mặc định.</p></details>
+<details><summary>macOS hỏi quyền truy cập Keychain / báo "không đọc được Keychain"</summary>
+<p>Bấm <b>Always Allow</b> cho <code>security</code>. Lỡ bấm Deny: mở Keychain Access, tìm "Claude Code-credentials", chỉnh Access Control.</p></details>
+<details><summary>Usage hiện <code>n/a</code></summary>
+<p>Mất mạng, hoặc Anthropic đã đổi API usage nội bộ. <code>ccx doctor</code> cho biết mã lỗi. Claude Code vẫn chạy bình thường, chỉ phần xem usage bị ảnh hưởng.</p></details>
+<details><summary>Starship không hiện account</summary>
+<p><code>right_format</code> phải đặt trước bảng <code>[...]</code> đầu tiên trong <code>starship.toml</code>. Kiểm bằng <code>starship print-config | grep CCX_SHOW</code>.</p></details>
+<details><summary>Trang đăng nhập mở nhầm trình duyệt / ra account cũ</summary>
+<p>ccx mở trang đăng nhập trong cửa sổ ẩn danh để tránh việc này. Nếu vẫn mở cửa sổ thường: kiểm <code>ccx doctor</code> (dòng <i>Đăng nhập mở trong</i>) và chắc chắn không đặt <code>CCX_BROWSER=default</code>. Chọn trình duyệt khác bằng <code>--browser chrome|edge|firefox</code>, hoặc <code>--browser none</code> rồi tự dán link vào cửa sổ ẩn danh. Gắn nhầm rồi thì <code>ccx login &lt;tên&gt;</code> lại. ccx cũng cảnh báo nếu account vừa đăng nhập trùng profile khác.</p></details>
+<details><summary><code>ccx list</code> báo "trùng" giữa hai profile</summary>
+<p>Hai profile đang đăng nhập cùng một account nên chung quota. Giữ một cái: <code>ccx remove &lt;tên&gt;</code>, hoặc gắn cái kia vào account khác: <code>ccx login &lt;tên&gt; --email &lt;email khác&gt;</code> (trang đăng nhập mở trong cửa sổ ẩn danh).</p></details>
+<details><summary>Muốn đăng xuất và đăng nhập lại account</summary>
+<p><code>ccx logout &lt;tên&gt;</code> rồi <code>ccx login &lt;tên&gt;</code>. Xem <a href="#login-logout">Đăng nhập lại, đổi account, đăng xuất</a>.</p></details>
+<details><summary>Muốn đổi tên một profile</summary>
+<p>Thêm profile tên mới, đăng nhập lại cùng account, chuyển mặc định / thư mục VS Code sang tên mới, rồi <code>ccx remove</code> tên cũ. Chi tiết: <a href="#doi-ten">Đổi tên profile</a>.</p></details>
+<details><summary>Hai tab cùng một account có bị gì không?</summary>
+<p>Không. Chúng chỉ chia chung quota 5 giờ / 7 ngày của account đó.</p></details>
+<details><summary>Thư mục profile có <code>settings.json</code> / <code>projects/</code> riêng</summary>
+<p><code>ccx doctor</code> báo <code>✗ … là thư mục thật</code>; <code>ccx doctor --fix</code> gộp vào <code>~/.claude</code> và thay bằng symlink.</p></details>
+</section>
+
+<section id="gioi-han" data-k="giới hạn limitation linux bash">
+<h2>Giới hạn</h2>
+<ul>
+  <li>Chỉ macOS (login đọc từ Keychain). Linux chưa hỗ trợ.</li>
+  <li>Hàm shell chỉ có cho zsh.</li>
+  <li>Desktop app không đổi theo ccx (xem <a href="#desktop">Desktop app</a>).</li>
+  <li>Không tự chuyển account giữa chừng một session khi chạm giới hạn; bạn đổi rồi mở session mới (hoặc <a href="#resume">resume</a>).</li>
+  <li>API usage và cách lưu Keychain là chi tiết nội bộ của Claude Code, có thể đổi khi cập nhật.</li>
+</ul>
+</section>
+<p id="no-match" class="empty hidden">Không có mục nào khớp.</p>
+
+<footer>ccx · MIT · Hướng dẫn này đi kèm mã nguồn (<code>docs/guide.html</code>). Ví dụ output là minh hoạ.</footer>
+</main>
+</div>
+
+<script>
+  // Copy buttons on command blocks (prompt markers are not copied).
+  document.querySelectorAll('.cmd').forEach((box) => {
+    const btn = document.createElement('button');
+    btn.className = 'copy';
+    btn.textContent = 'Copy';
+    btn.onclick = async () => {
+      const pre = box.querySelector('pre').cloneNode(true);
+      pre.querySelectorAll('.p').forEach((p) => p.remove());
+      try {
+        await navigator.clipboard.writeText(pre.textContent.trim());
+        btn.textContent = 'Đã copy';
+        btn.classList.add('done');
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1400);
+      } catch (e) { btn.textContent = 'Không copy được'; }
+    };
+    box.appendChild(btn);
+  });
+
+  // Highlight the section in view.
+  const links = [...document.querySelectorAll('#toc a')];
+  const sections = links.map((a) => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  const spy = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (e.isIntersecting) links.forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id));
+    });
+  }, { rootMargin: '0px 0px -70% 0px' });
+  sections.forEach((s) => spy.observe(s));
+
+  // Filter sections by keyword.
+  const filter = document.getElementById('filter');
+  const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
+  filter.addEventListener('input', () => {
+    const q = norm(filter.value.trim());
+    let shown = 0;
+    sections.forEach((s) => {
+      const hit = !q || norm(s.dataset.k + ' ' + s.textContent).includes(q);
+      s.classList.toggle('hidden', !hit);
+      links.find((a) => a.getAttribute('href') === '#' + s.id).classList.toggle('hidden', !hit);
+      if (hit) shown++;
+    });
+    document.getElementById('no-match').classList.toggle('hidden', shown > 0);
+  });
+
+  // Light / dark toggle (follows the system until clicked).
+  document.getElementById('theme').onclick = () => {
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+  };
+</script>
+</body>
+</html>

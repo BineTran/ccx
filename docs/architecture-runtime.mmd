@@ -1,0 +1,61 @@
+flowchart TD
+    subgraph UserHome["~ / (User Home)"]
+        subgraph MainDir["~/.claude/ (Profile 'main' & Nguồn chia sẻ gốc)"]
+            direction TB
+            claude_settings["settings.json"]
+            claude_md["CLAUDE.md"]
+            claude_skills["skills/"]
+            claude_plugins["plugins/"]
+            claude_agents["agents/"]
+            claude_commands["commands/"]
+            claude_styles["output-styles/"]
+            claude_projects["projects/ (Shared Memory & Sessions)"]
+            claude_plans["plans/"]
+        end
+
+        main_claude_json["~/.claude.json<br/>(OAuth Credentials của 'main')"]
+
+        subgraph CCXDir["~/.ccx/ (Thư mục quản trị ccx)"]
+            ccx_reg["profiles.json (Danh sách Profile & Service)"]
+            ccx_current["current (Profile mặc định toàn hệ thống)"]
+            ccx_usage["usage-cache.json (Cache hạn mức 5h / 7d)"]
+            ccx_lock["usage.lock (File khoá cập nhật usage)"]
+            ccx_wrapper["vscode-wrapper.sh (Wrapper cho VS Code)"]
+
+            subgraph Profiles["profiles/"]
+                subgraph ProfileWork["work/ (CLAUDE_CONFIG_DIR của 'work')"]
+                    direction TB
+                    work_json[".claude.json (OAuth riêng của 'work')"]
+                    work_links["Symlinks sang ~/.claude/:<br/>• settings.json<br/>• CLAUDE.md<br/>• skills, plugins, agents<br/>• commands, output-styles<br/>• projects/ (Shared Memory)<br/>• plans/"]
+                end
+
+                subgraph ProfileOther["... (các profile khác)"]
+                    direction TB
+                    other_json[".claude.json (OAuth riêng)"]
+                    other_links["Symlinks sang ~/.claude/..."]
+                end
+            end
+        end
+    end
+
+    subgraph Keychain["macOS Keychain (Lưu trữ Tokens an toàn)"]
+        kc_main["'Claude Code-credentials'<br/>(Access & Refresh token của 'main')"]
+        kc_work["'Claude Code-credentials-<hash>'<br/>(Access & Refresh token của 'work')"]
+    end
+
+    %% Mối liên kết Symlink (đường nét đứt)
+    work_links -.->|"Symlink (Dùng chung tri thức & cấu hình)"| MainDir
+    other_links -.->|"Symlink"| MainDir
+
+    %% Liên kết định danh với Keychain
+    MainDir --- kc_main
+    ProfileWork --- kc_work
+
+    %% Styling
+    classDef shared fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
+    classDef isolated fill:#fff3e0,stroke:#f57c00,stroke-width:2px;
+    classDef security fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px;
+
+    class MainDir,work_links,other_links shared;
+    class ProfileWork,ProfileOther,work_json,other_json,main_claude_json isolated;
+    class Keychain,kc_main,kc_work security;

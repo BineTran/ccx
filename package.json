@@ -32,10 +32,11 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.js",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.js && npm --prefix ui run build",
     "prepack": "npm run build",
     "test": "node --test \"test/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ui:install": "npm --prefix ui ci"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

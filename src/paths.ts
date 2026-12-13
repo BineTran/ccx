@@ -27,6 +27,8 @@ export function paths() {
     githubTsv: path.join(ccx, 'github', 'accounts.tsv'),
     githubCurrent: path.join(ccx, 'github', 'current'),
     githubFolders: path.join(ccx, 'github', 'folders'),
+    // Chat UI (created only by `ccx chat`).
+    chat: path.join(ccx, 'chat'),
   };
 }
 

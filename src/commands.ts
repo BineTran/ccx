@@ -1146,6 +1146,7 @@ export function cmdHelp(): number {
     line('ccx usage [--refresh|--json]', 'usage 5 giờ / 7 ngày của mọi account', '5-hour / 7-day usage of every account'),
     line(t('ccx refresh <tên>', 'ccx refresh <name>'), 'làm mới token hết hạn (1 prompt Haiku)', 'refresh an expired token (one Haiku prompt)'),
     line('ccx memory', 'memory của thư mục này và profile nào dùng chung', "this folder's memory and which profiles share it"),
+    line('ccx chat [--port N] [--no-open]', 'giao diện chat web nhiều account (localhost)', 'multi-account chat web UI (localhost)'),
     line('ccx mcp [sync | rm <server>]', 'MCP server (scope user) của từng profile / đồng bộ / xoá ở mọi profile', 'user-scope MCP servers per profile / sync them / remove everywhere'),
     line('ccx doctor [--fix|--prune-keychain]', 'kiểm tra và sửa cấu hình', 'check and repair the setup'),
     line('ccx statusline', 'một dòng cho statusLine của Claude Code', 'one line for the Claude Code statusLine'),

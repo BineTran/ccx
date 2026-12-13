@@ -22,6 +22,7 @@ import {
 } from './commands.ts';
 import { GithubError, cmdGithub } from './commands-github.ts';
 import { McpError, cmdMcp } from './commands-mcp.ts';
+import { cmdChat } from './commands-chat.ts';
 import { FAIL } from './format.ts';
 import { t } from './i18n.ts';
 
@@ -43,6 +44,7 @@ const COMMANDS: Record<string, (args: string[]) => number | Promise<number>> = {
   memory: cmdMemory,
   doctor: cmdDoctor,
   mcp: cmdMcp,
+  chat: cmdChat,
   init: cmdInit,
   vscode: cmdVscode,
   '_cx': cmdCx,

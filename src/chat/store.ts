@@ -33,3 +33,19 @@ export function writeChats(list: ChatMeta[]): void {
 export function recentFolders(list: ChatMeta[], n = 8): string[] {
   return [...new Set([...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((c) => c.folder))].slice(0, n);
 }
+
+// UI settings that outlive a run (~/.ccx/chat/settings.json).
+export interface ChatSettings {
+  switchAt?: number; // 5-hour percent at which unpinned chats move to another account
+}
+const settingsFile = () => path.join(paths().chat, 'settings.json');
+export function readSettings(): ChatSettings {
+  try {
+    return JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+export function writeSettings(s: ChatSettings): void {
+  writeFileAtomic(settingsFile(), JSON.stringify(s, null, 2) + '\n');
+}

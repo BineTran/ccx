@@ -11,7 +11,7 @@ import { nextAccount } from './switch.ts';
 import { autoPick, collect } from '../usage.ts';
 import type { Usage } from '../usage.ts';
 import type { ChatEvent } from './normalize.ts';
-import { readChats, recentFolders, writeChats } from './store.ts';
+import { readChats, readSettings, recentFolders, writeChats, writeSettings } from './store.ts';
 import type { ChatMeta } from './store.ts';
 import { json } from './server.ts';
 import type { Api } from './server.ts';
@@ -50,8 +50,17 @@ export class Chats {
     this.opts = opts;
   }
 
+  // CCX_CHAT_SWITCH_AT (opts) wins over the saved setting, so E2E runs never touch the user's choice.
   get switchAt(): number {
-    return this.opts.switchAt ?? 90;
+    return this.opts.switchAt ?? readSettings().switchAt ?? 90;
+  }
+
+  setSwitchAt(v: unknown): number {
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > 100) throw new Error('ngưỡng phải là số nguyên 1–100');
+    if (this.opts.switchAt !== undefined) throw new Error('ngưỡng đang bị CCX_CHAT_SWITCH_AT cố định');
+    writeSettings({ ...readSettings(), switchAt: n });
+    return n;
   }
 
   // Usage per profile, with the stream's numbers laid over the endpoint's where they are newer.
@@ -242,7 +251,14 @@ export class Chats {
     if (req.method === 'GET' && req.path === '/api/state') return json(res, 200, this.state());
     if (req.method === 'GET' && req.path === '/api/usage') {
       const list = await this.usage();
-      return json(res, 200, { switchAt: this.switchAt, usage: list.map((u) => ({ name: u.name, state: u.state, fiveHour: u.fiveHour?.pct, sevenDay: u.sevenDay?.pct, resetsAt: u.fiveHour?.resetsAt ?? null })) });
+      return json(res, 200, { switchAt: this.switchAt, switchAtFixed: this.opts.switchAt !== undefined, usage: list.map((u) => ({ name: u.name, state: u.state, fiveHour: u.fiveHour?.pct, sevenDay: u.sevenDay?.pct, resetsAt: u.fiveHour?.resetsAt ?? null })) });
+    }
+    if (req.method === 'POST' && req.path === '/api/settings') {
+      try {
+        return json(res, 200, { switchAt: this.setSwitchAt(req.body?.switchAt) });
+      } catch (e: any) {
+        return json(res, 400, { error: String(e?.message ?? e) });
+      }
     }
     if (req.method === 'GET' && req.path === '/api/events') return this.subscribe(res);
     if (req.method === 'POST' && req.path === '/api/chats') return json(res, 201, await this.create(req.body));

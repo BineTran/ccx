@@ -144,3 +144,15 @@ test('auto chat: picked by autoPick, switches after a turn at the threshold and 
   assert.equal(s.evs(p.id).some((e) => e.type === 'switch'), false);
   chats.shutdown();
 });
+
+test('switch threshold: saved setting, validated, env value wins', async () => {
+  const free = new Chats();
+  assert.equal(free.switchAt, 90);
+  assert.equal(free.setSwitchAt(70), 70);
+  assert.equal(new Chats().switchAt, 70);
+  assert.throws(() => free.setSwitchAt(0), /1–100/);
+  assert.throws(() => free.setSwitchAt('x'), /1–100/);
+  const fixed = new Chats({ switchAt: 50 });
+  assert.equal(fixed.switchAt, 50);
+  assert.throws(() => fixed.setSwitchAt(60), /CCX_CHAT_SWITCH_AT/);
+});

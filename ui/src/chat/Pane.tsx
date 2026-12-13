@@ -42,7 +42,7 @@ export function Pane({ chat, extra }: { chat: ChatInfo; extra?: React.ReactNode 
         <Badge variant="secondary" data-testid="profile-chip" title={chat.pinned ? "Ghim profile: không tự chuyển" : "Tự động: chuyển account khi quota chạm ngưỡng"}>{label(chat.profile)}{chat.pinned ? "" : " · tự động"}</Badge>
         {s.model && <span className="shrink-0 whitespace-nowrap text-muted-foreground">{s.model}</span>}
         <span className="ml-auto flex items-center gap-1.5 text-muted-foreground" data-testid="status">
-          <span className={`size-2 rounded-full ${s.busy ? "animate-pulse bg-amber-500" : "bg-emerald-500"}`} />
+          <span className={`size-2 rounded-full ${s.busy ? "animate-pulse bg-warn" : "bg-ok"}`} />
           {s.busy ? "đang chạy" : "rảnh"}
         </span>
         {extra}

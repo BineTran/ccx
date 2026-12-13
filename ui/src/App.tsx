@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
 import { api, post } from "@/lib/api"
 import { connectEvents } from "@/chat/events"
-import { close, leaf, leaves, MAX_PANES, setChat, split, type Node } from "@/chat/layout"
+import { close, leaf, leaves, MAX_PANES, setChat, setRatio, split, type Node } from "@/chat/layout"
 import { NewChat } from "@/chat/NewChat"
 import { Pane } from "@/chat/Pane"
 import { NamesCtx, read, write } from "@/chat/prefs"
@@ -68,10 +68,12 @@ export function App() {
 
   const render = (n: Node): React.ReactNode => {
     if (n.t === "s") return (
-      <ResizablePanelGroup key={n.id} orientation={n.dir === "h" ? "horizontal" : "vertical"}>
-        <ResizablePanel minSize="15">{render(n.a)}</ResizablePanel>
+      <ResizablePanelGroup key={n.id} orientation={n.dir === "h" ? "horizontal" : "vertical"}
+        defaultLayout={n.r ? { [`${n.id}-a`]: n.r, [`${n.id}-b`]: 100 - n.r } : undefined}
+        onLayoutChanged={(l) => { const r = l[`${n.id}-a`]; if (r && Math.abs(r - (n.r ?? 50)) > 0.5) setTreeRaw((t) => { const nt = setRatio(t, n.id, Math.round(r * 10) / 10); write(LAYOUT_KEY, nt); return nt }) }}>
+        <ResizablePanel id={`${n.id}-a`} minSize="15">{render(n.a)}</ResizablePanel>
         <ResizableHandle withHandle />
-        <ResizablePanel minSize="15">{render(n.b)}</ResizablePanel>
+        <ResizablePanel id={`${n.id}-b`} minSize="15">{render(n.b)}</ResizablePanel>
       </ResizablePanelGroup>
     )
     const chat = n.chatId ? byId.get(n.chatId) : undefined
@@ -120,7 +122,7 @@ export function App() {
           <div className="w-64 shrink-0"><Sidebar state={state} openIds={openIds} onPick={pick} /></div>
           <main className="min-h-0 min-w-0 flex-1">{render(tree)}</main>
         </div>
-        <Pool info={usage} />
+        <Pool info={usage} state={state} onSaved={load} />
       </div>
     </NamesCtx.Provider>
   )

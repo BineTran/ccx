@@ -11,7 +11,7 @@ const sel = "h-7 w-full rounded-md border bg-background px-2 text-xs"
 function Busy({ id }: { id: string }) {
   const st = storeOf(id)
   const busy = useSyncExternalStore(st.subscribe, () => st.get().busy)
-  return <span className={cn("size-1.5 shrink-0 rounded-full", busy ? "animate-pulse bg-amber-500" : "bg-transparent")} />
+  return <span className={cn("size-1.5 shrink-0 rounded-full", busy ? "animate-pulse bg-warn" : "bg-transparent")} />
 }
 
 export function Sidebar({ state, openIds, onPick }: { state: AppState; openIds: Set<string>; onPick: (c: ChatInfo) => void }) {

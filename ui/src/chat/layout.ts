@@ -1,7 +1,7 @@
 // Split tree, same shape as the prototype: a leaf is one pane, a split holds two children.
 export type Node =
   | { t: "l"; id: string; chatId: string | null }
-  | { t: "s"; id: string; dir: "h" | "v"; a: Node; b: Node }
+  | { t: "s"; id: string; dir: "h" | "v"; r?: number; a: Node; b: Node } // r = size of a, in percent
 
 export const MAX_PANES = 8
 let n = 0
@@ -31,3 +31,9 @@ export function close(t: Node, leafId: string): Node {
 }
 
 export const setChat = (t: Node, leafId: string, chatId: string | null) => map(t, (l) => (l.id === leafId ? { ...l, chatId } : l))
+
+export function setRatio(t: Node, splitId: string, r: number): Node {
+  if (t.t === "l") return t
+  if (t.id === splitId) return { ...t, r }
+  return { ...t, a: setRatio(t.a, splitId, r), b: setRatio(t.b, splitId, r) }
+}

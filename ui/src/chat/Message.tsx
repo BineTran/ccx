@@ -41,7 +41,7 @@ function Tool({ it }: { it: Extract<Item, { kind: "tool" }> }) {
 
 function Permission({ it, onAnswer }: { it: Extract<Item, { kind: "permission" }>; onAnswer: (id: string, allow: boolean) => void }) {
   return (
-    <div data-testid="permission" className="rounded-md border border-amber-500/50 bg-amber-500/5 p-3 text-sm">
+    <div data-testid="permission" className="rounded-md border border-warn/50 bg-warn-soft p-3 text-sm">
       <div className="font-medium">Claude xin dùng {it.tool}</div>
       {it.description && <div className="text-muted-foreground">{it.description}</div>}
       <pre className="my-2 overflow-x-auto rounded bg-muted p-2 font-mono text-xs">{inputSummary(it.input)}</pre>
@@ -81,7 +81,7 @@ export function Message({ it, onAnswer, pinned, onUnpin }: { it: Item; onAnswer:
       )
     case "warn":
       return (
-        <div data-testid="msg-warn" className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
+        <div data-testid="msg-warn" className="flex flex-wrap items-center gap-2 rounded-md border border-warn/40 bg-warn-soft px-3 py-2 text-xs">
           <span>{label(it.profile)} đã dùng {it.pct}% quota 5 giờ. {it.noTarget ? "Không còn account nào dưới ngưỡng để chuyển." : "Chat đang ghim profile nên không tự chuyển."}</span>
           {pinned && onUnpin && !it.noTarget && <Button size="xs" variant="outline" data-testid="unpin" onClick={onUnpin}>Chuyển sang tự động</Button>}
         </div>

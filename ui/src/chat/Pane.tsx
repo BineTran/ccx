@@ -4,7 +4,7 @@ import { I } from "./icons"
 import { Messages, modelName } from "./Message"
 import { useOverlay, type MenuRow } from "./overlay"
 import { AccountPill, accountRows, accountView, EffortPick, ProfileChip, type Quota } from "./account"
-import { drafts } from "./prefs"
+import { drafts, useAcct } from "./prefs"
 import { STATUS, statusOf } from "./status"
 import { storeOf } from "./store"
 import type { ChatInfo, ProfileInfo } from "./types"
@@ -31,6 +31,7 @@ interface Props {
 export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, setRenaming, onChanged }: Props) {
   const { menu: openMenu, toast } = useOverlay()
   const store = storeOf(chat.id)
+  const acctName = useAcct()
   const s = useSyncExternalStore(store.subscribe, store.get)
   const [draft, setDraft] = useState("")
   useEffect(() => { drafts.set(chat.id, draft) }, [chat.id, draft])
@@ -101,7 +102,7 @@ export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, s
       </header>
       <div className="main">
         <div ref={scroller} className="body" onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60 }}>
-          {s.items.length === 0 && <p className="note">Type a message to start. Claude runs in <code>{short(chat.folder)}</code> on profile {chat.profile}.</p>}
+          {s.items.length === 0 && <p className="note">Type a message to start. Claude runs in <code>{short(chat.folder)}</code> on profile {acctName(chat.profile)}.</p>}
           <Messages items={s.items} busy={s.busy} profile={acct} model={s.model ?? chat.model} pinned={chat.pinned} onAnswer={answer} onToAuto={() => setProfile("auto")} />
         </div>
         <form className="cw" onSubmit={(e) => { e.preventDefault(); send() }}>

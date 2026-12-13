@@ -6,7 +6,7 @@ import { close, leaf, leaves, MAX_PANES, setChat, setRatio, split, type Node } f
 import { NewChat } from "@/chat/NewChat"
 import { Pane } from "@/chat/Pane"
 import { OverlayProvider, useOverlay, type MenuRow } from "@/chat/overlay"
-import { drafts, read, write } from "@/chat/prefs"
+import { drafts, read, setAccountsShown, useAccountsShown, write } from "@/chat/prefs"
 import { Sidebar, type Where } from "@/chat/Sidebar"
 import { Split } from "@/chat/Split"
 import { PoolBar, PoolDrawer } from "@/chat/Pool"
@@ -16,7 +16,6 @@ import type { AppState, ChatInfo, CliSession, UsageInfo } from "@/chat/types"
 const LAYOUT_KEY = "ccx-layout"
 const THEME_KEY = "ccx-theme" // "light" | "dark" | null (follow the system)
 const SIDE_KEY = "ccx-side-open"
-const QUOTA_KEY = "ccx-show-quota"
 
 const darkQuery = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : null
 const useSystemDark = () => useSyncExternalStore(
@@ -41,8 +40,7 @@ function AppInner() {
   const [theme, setThemeRaw] = useState<"light" | "dark" | null>(() => read(THEME_KEY, null))
   const [sideOpen, setSideRaw] = useState(() => read(SIDE_KEY, window.innerWidth > 700))
   const [poolOpen, setPool] = useState(false)
-  const [quotaBar, setQuotaRaw] = useState(() => read(QUOTA_KEY, true))
-  const setQuotaBar = (v: boolean) => { setQuotaRaw(v); write(QUOTA_KEY, v) }
+  const accounts = useAccountsShown() // false: accounts hidden everywhere, quota bar included
   const [focus, setFocus] = useState<string | null>(null)
   const setTree = (t: Node) => { setTreeRaw(t); write(LAYOUT_KEY, t) }
   const setSide = (v: boolean) => { setSideRaw(v); write(SIDE_KEY, v) }
@@ -184,8 +182,8 @@ function AppInner() {
           <div className="topbar-right">
             <button className="broadcast-btn" data-testid="broadcast" disabled={openIds.size < 2 || !bcText} onClick={broadcast}
               title="Send the focused pane's draft to every idle pane">{I.bc}<span className="bc-label">Send to all panes</span></button>
-            <button className="icon-btn" data-testid="quota-toggle" aria-pressed={quotaBar} aria-label="Toggle quota bar"
-              title={quotaBar ? "Hide quota bar" : "Show quota bar"} onClick={() => setQuotaBar(!quotaBar)}>{quotaBar ? I.eye : I.eyeOff}</button>
+            <button className="icon-btn" data-testid="quota-toggle" aria-pressed={accounts} aria-label="Show or hide accounts"
+              title={accounts ? "Hide accounts (names and quota, for screen sharing)" : "Show accounts"} onClick={() => setAccountsShown(!accounts)}>{accounts ? I.eye : I.eyeOff}</button>
             <button className="icon-btn" data-testid="theme" aria-label="Toggle light / dark theme" title="Toggle theme" onClick={toggleTheme}>{dark ? I.sun : I.moon}</button>
           </div>
         </header>
@@ -193,10 +191,10 @@ function AppInner() {
           <aside className="sidebar" aria-label="Chats"><Sidebar state={state} openIds={openIds} focusChat={focused.chatId ?? undefined} quota={quota} switchAt={switchAt} sessions={sessions} onPickSession={pickSession} onPick={pick} onNew={newChat}
             onClose={() => setSide(false)} paneMenu={(cid) => { const l = panes.find((x) => x.chatId === cid)!; return paneMenu(l.id, byId.get(cid)) }} /></aside>
           <main className="panes-stage">{render(tree)}</main>
-          {poolOpen && <PoolDrawer info={usage} state={state} onClose={() => setPool(false)} onSaved={load} />}
+          {poolOpen && accounts && <PoolDrawer info={usage} state={state} onClose={() => setPool(false)} onSaved={load} />}
           <div className="scrim" onClick={() => { setSide(false); setPool(false) }} />
         </div>
-        {quotaBar && <PoolBar info={usage} active={focusedProfile} onOpen={() => setPool(!poolOpen)} />}
+        {accounts && <PoolBar info={usage} active={focusedProfile} onOpen={() => setPool(!poolOpen)} />}
       </div>
     </>
   )

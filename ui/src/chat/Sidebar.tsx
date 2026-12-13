@@ -3,7 +3,7 @@ import { I } from "./icons"
 import { ago } from "./NewChat"
 import { useOverlay, type MenuRow } from "./overlay"
 import { accountView, predictAuto, type Quota } from "./account"
-import { read, write } from "./prefs"
+import { read, useAccountsShown, write } from "./prefs"
 import { STATUS, statusOf, type Status } from "./status"
 import { storeOf } from "./store"
 import type { AppState, ChatInfo, CliSession } from "./types"
@@ -42,13 +42,14 @@ function Item({ c, open, cur, quota, switchAt, onClick, onMenu }: { c: ChatInfo;
   const status = useSyncExternalStore(st.subscribe, () => statusOf(st.get()))
   const [cls, txt] = STATUS[status]
   const v = accountView(c.pinned, st.get().profile ?? c.profile, quota, switchAt)
+  const shown = useAccountsShown()
   return (
     <button type="button" className={`si${cur ? " cur" : ""}`} data-testid="chat-item" onClick={onClick} onContextMenu={onMenu}>
       <span className={`dot ${cls || (!c.sessionId ? "new" : "")}`} />
       <span className="sb">
         <span className="r1"><span className="t">{c.title || "Untitled"}</span><span className="w">{open ? txt : ago(c.updatedAt)}</span></span>
         <span className="r2">
-          <span className={`sidebar-profile-pill p-${v.tone}`} data-testid="chat-profile" title={`${v.mode}${v.pct !== undefined ? ` · ${v.pct}% of 5h quota` : ""}`}>{v.mark} {v.name}</span>
+          {shown && <span className={`sidebar-profile-pill p-${v.tone}`} data-testid="chat-profile" title={`${v.mode}${v.pct !== undefined ? ` · ${v.pct}% of 5h quota` : ""}`}>{v.mark} {v.name}</span>}
           {c.branch && <span className="branch-tag" data-testid="chat-branch" title={c.branch}>{I.branch}{c.branch}</span>}
           {c.pinned ? <span className="pin-badge">★ pinned</span> : !c.sessionId && <span className="nosess">• no session</span>}
         </span>
@@ -61,14 +62,15 @@ function Item({ c, open, cur, quota, switchAt, onClick, onMenu }: { c: ChatInfo;
 function CliItem({ s, autoTo, quota, switchAt, onClick, onMenu }: { s: CliSession; autoTo: string; quota: Quota; switchAt: number; onClick: () => void; onMenu: (e: React.MouseEvent) => void }) {
   const guess = !s.profile
   const v = accountView(false, s.profile ?? autoTo, quota, switchAt)
+  const shown = useAccountsShown()
   return (
     <button type="button" className="si" data-testid="cli-item" title={`Claude Code session ${s.sessionId}: opening it brings it into ccx chat (same session, --resume)`} onClick={onClick} onContextMenu={onMenu}>
       <span className="dot new" />
       <span className="sb">
         <span className="r1"><span className="t">{s.title}</span><span className="w">{ago(s.updatedAt)}</span></span>
         <span className="r2">
-          <span className={`sidebar-profile-pill p-${v.tone}${guess ? " guess" : ""}`} data-testid="chat-profile"
-            title={`${guess ? `Account unknown (older transcript): Auto would open it on ${v.name}` : `Ran on ${v.name}`}${v.pct !== undefined ? ` · ${v.pct}% of 5h quota` : ""}`}>{v.mark} {v.name}</span>
+          {shown && <span className={`sidebar-profile-pill p-${v.tone}${guess ? " guess" : ""}`} data-testid="chat-profile"
+            title={`${guess ? `Account unknown (older transcript): Auto would open it on ${v.name}` : `Ran on ${v.name}`}${v.pct !== undefined ? ` · ${v.pct}% of 5h quota` : ""}`}>{v.mark} {v.name}</span>}
           <span className="sidebar-profile-pill p-cli" data-testid="cli-tag" title="Started outside ccx chat (terminal, IDE, desktop)">cli</span>
           {s.branch && <span className="branch-tag" title={s.branch}>{I.branch}{s.branch}</span>}
           {s.active && <span className="nosess" data-testid="cli-active" title="Written in the last 2 minutes: it may still be open in a terminal">• active in terminal</span>}
@@ -80,7 +82,9 @@ function CliItem({ s, autoTo, quota, switchAt, onClick, onMenu }: { s: CliSessio
 
 export function Sidebar({ state, openIds, focusChat, quota, switchAt, sessions, onPick, onPickSession, onNew, onClose, paneMenu }: Props) {
   const { menu } = useOverlay()
-  const [f, setF] = useState<Filter>(() => ({ ...F0, ...read(FILTER_KEY, F0), q: "" }))
+  const [f0, setF] = useState<Filter>(() => ({ ...F0, ...read(FILTER_KEY, F0), q: "" }))
+  const shown = useAccountsShown()
+  const f = shown ? f0 : { ...f0, prof: "all" } // accounts hidden: no profile filter (its chip is gone too)
   const set = (p: Partial<Filter>) => setF((o) => { const n = { ...o, ...p }; write(FILTER_KEY, { ...n, q: "" }); return n })
   const q = f.q.trim().toLowerCase()
   const autoTo = predictAuto(state.profiles.map((p) => p.name), quota, switchAt, state.defaultProfile)
@@ -144,9 +148,9 @@ export function Sidebar({ state, openIds, focusChat, quota, switchAt, sessions, 
       <label className="search">{I.search}<input ref={searchRef} data-testid="search" value={f.q} placeholder="Search chats..." autoComplete="off" onChange={(e) => set({ q: e.target.value })} /><span className="kbd">⌘K</span></label>
       <div className="filter-chips">
         <button type="button" className={`filter-chip${f.prof !== "all" || f.folder !== "all" || f.st !== "all" || f.src !== "all" ? "" : " selected"}`} data-testid="filter-clear-chip" onClick={() => set({ ...F0, q: f.q })}>All</button>
-        <button type="button" data-pop-trigger className={`filter-chip${f.prof !== "all" ? " selected" : ""}`} data-testid="filter-profile" aria-haspopup="menu"
+        {shown && <button type="button" data-pop-trigger className={`filter-chip${f.prof !== "all" ? " selected" : ""}`} data-testid="filter-profile" aria-haspopup="menu"
           onClick={(e) => chipMenu(e, "prof", "All profiles", state.profiles.map((p) => [p.name, `${p.name}${quota[p.name] !== undefined ? ` · ${Math.round(quota[p.name]!)}%` : ""}`]))}>
-          <span>{f.prof === "all" ? "Profile" : f.prof}</span>{I.chevD}</button>
+          <span>{f.prof === "all" ? "Profile" : f.prof}</span>{I.chevD}</button>}
         <button type="button" data-pop-trigger className={`filter-chip${f.folder !== "all" ? " selected" : ""}`} data-testid="filter-folder" aria-haspopup="menu" title={f.folder !== "all" ? f.folder : undefined}
           onClick={(e) => chipMenu(e, "folder", "All folders", folders.map((x) => [x, base(x)]))}>
           <span>{f.folder === "all" ? "Folder" : base(f.folder)}</span>{I.chevD}</button>

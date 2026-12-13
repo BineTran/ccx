@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm"
 import remarkBreaks from "remark-breaks"
 import { I } from "./icons"
 import type { Item } from "./store"
+import { useAcct } from "./prefs"
 
 // Message list: user bubble `.u`, one `.a` block per turn (thinking, permission, one-line `.tool-call-card`,
 // markdown `.md` with `.code-block` fences, diff lines colored), and `.mdiv` / `.card-s` lines between turns.
@@ -118,6 +119,7 @@ interface ListProps { items: Item[]; busy: boolean; profile?: string; model?: st
 
 // Splits items into turns: user / model / switch / warn / error lines stand alone, the rest join the current `.a` block.
 export function Messages({ items, busy, profile, model, pinned, onAnswer, onToAuto }: ListProps) {
+  const acct = useAcct()
   const out: React.ReactNode[] = []
   let block: { key: number; parts: Item[] } | null = null
   const flush = (lastBlock: boolean) => {
@@ -128,7 +130,7 @@ export function Messages({ items, busy, profile, model, pinned, onAnswer, onToAu
     const live = busy && lastBlock
     out.push(
       <div className="a" key={b.key} data-testid="msg-assistant">
-        <div className="meta"><span className="brand-logo sm" aria-hidden="true">cx</span><span>ccx · profile <span className="acct">{first?.profile ?? profile ?? ""}</span></span><span className="mdl">· {modelName(first?.model ?? model)}</span></div>
+        <div className="meta"><span className="brand-logo sm" aria-hidden="true">cx</span><span>ccx · profile <span className="acct">{acct(first?.profile ?? profile)}</span></span><span className="mdl">· {modelName(first?.model ?? model)}</span></div>
         {b.parts.map((p, i) => {
           if (p.kind === "assistant") {
             const streaming = live && i === b.parts.length - 1
@@ -157,6 +159,7 @@ export function Messages({ items, busy, profile, model, pinned, onAnswer, onToAu
 }
 
 function Line({ it, pinned, busy, onToAuto }: { it: Item; pinned?: boolean; busy: boolean; onToAuto: () => void }) {
+  const acct = useAcct()
   switch (it.kind) {
     case "user": return <div className="u-row" data-testid="msg-user"><div className="u"><p style={{ whiteSpace: "pre-wrap" }}>{it.text}</p></div></div>
     case "model": return <div className="mdiv" data-testid="msg-model"><span>{I.cpu}Switched to {modelName(it.model)} from this turn · same session</span></div>
@@ -165,13 +168,13 @@ function Line({ it, pinned, busy, onToAuto }: { it: Item; pinned?: boolean; busy
       <div className="card-s run banner" data-testid="msg-switch">
         <div className="h">{I.swap}{it.reason === "pin" ? "Profile pinned" : "Account switched automatically"}</div>
         <div className="txt">{it.reason === "pin"
-          ? <>Pinned to <b>{it.to}</b>. From the next turn this chat runs on that account, same session.</>
-          : <>Moved from <b>{it.from}</b> to <b>{it.to}</b>{it.pct !== undefined && <> because {it.from} used {it.pct}% of its 5-hour quota</>}. Same session: Claude rereads the history; earlier thinking does not carry over.</>}</div>
+          ? <>Pinned to <b>{acct(it.to)}</b>. From the next turn this chat runs on that account, same session.</>
+          : <>Moved from <b>{acct(it.from)}</b> to <b>{acct(it.to)}</b>{it.pct !== undefined && <> because {acct(it.from)} used {it.pct}% of its 5-hour quota</>}. Same session: Claude rereads the history; earlier thinking does not carry over.</>}</div>
       </div>
     )
     case "warn": return (
       <div className={`card-s ${it.noTarget ? "err" : "warn"} banner`} data-testid="msg-warn">
-        <div className="h">{I.warn}{it.profile} used {it.pct}% of its 5-hour quota</div>
+        <div className="h">{I.warn}{acct(it.profile)} used {it.pct}% of its 5-hour quota</div>
         <div className="txt">{it.noTarget ? "No account under the threshold to switch to." : "This pane is pinned, so ccx does not switch past the threshold."}</div>
         {pinned && !it.noTarget && !busy && <div className="btns"><button type="button" className="btn sm" data-testid="unpin" onClick={onToAuto}>{I.auto}Switch to Auto</button></div>}
       </div>

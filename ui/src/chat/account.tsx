@@ -1,5 +1,6 @@
 import { I } from "./icons"
 import { useOverlay, type MenuRow } from "./overlay"
+import { useAccountsShown } from "./prefs"
 
 // One rule for how an account shows everywhere (sidebar pill, pane account pill, hero, composer chip):
 // pinned = indigo "●", auto = emerald "⚡", amber once the account's 5-hour quota reached the switch threshold.
@@ -23,7 +24,14 @@ export function predictAuto(profiles: string[], quota: Quota, switchAt: number, 
 const pctTxt = (n?: number) => (n === undefined ? "" : `${n}%`)
 
 // Account pill of the pane header: avatar · Auto|Pinned → resolved account · quota · chevron.
+// Accounts hidden: only Auto / Pinned, still a button that opens the account menu.
 export function AccountPill({ v, testid, onClick }: { v: AccountView; testid: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void }) {
+  const shown = useAccountsShown()
+  if (!shown) return (
+    <button type="button" className="account-pill" data-testid={testid} data-pop-trigger aria-haspopup="menu" title="Switch mode / profile for this pane (accounts hidden)" onClick={onClick}>
+      <span className="account-mode-tag">{v.mode}</span>{I.down}
+    </button>
+  )
   return (
     <button type="button" className="account-pill" data-testid={testid} data-pop-trigger aria-haspopup="menu" title="Switch mode / profile for this pane" onClick={onClick}>
       <span className={`av${v.mode === "Auto" ? " auto" : ""}`}>{v.name.slice(0, 1)}</span>
@@ -36,9 +44,11 @@ export function AccountPill({ v, testid, onClick }: { v: AccountView; testid: st
   )
 }
 
-export const ProfileChip = ({ v, title }: { v: AccountView; title?: string }) => (
-  <span className={`profile-chip-inline p-${v.tone}`} data-testid="profile-inline" title={title}>{v.mark} {v.name}{v.pct !== undefined ? ` · ${v.pct}%` : ""}</span>
-)
+export function ProfileChip({ v, title }: { v: AccountView; title?: string }) {
+  const shown = useAccountsShown()
+  return <span className={`profile-chip-inline p-${shown ? v.tone : v.mode === "Auto" ? "emerald" : "indigo"}`} data-testid="profile-inline" title={shown ? title : undefined}>
+    {v.mark} {shown ? <>{v.name}{v.pct !== undefined ? ` · ${v.pct}%` : ""}</> : v.mode}</span>
+}
 
 // Menu rows: "Auto routing" then one pinned row per profile, each with its 5-hour quota.
 export function accountRows(o: { pinned: boolean; current: string; autoTo: string; profiles: string[]; quota: Quota; pick: (p: string) => void }): MenuRow[] {

@@ -13,6 +13,7 @@ export type ChatEvent =
   | { type: 'result'; ok: boolean; interrupted: boolean; error?: string; costUsd?: number; durationMs?: number }
   | { type: 'quota'; fiveHour?: number; sevenDay?: number; resetsAt?: number }
   | { type: 'switch'; from: string; to: string; pct?: number; reason?: 'threshold' | 'pin' } // ccx: chat continues on another account
+  | { type: 'effort'; effort: string | null } // ccx: next turn runs with this --effort (null = model default)
   | { type: 'model'; model: string } // ccx: next turn runs on this model, same session
   | { type: 'quota_warn'; profile: string; pct: number; noTarget?: boolean } // ccx: at threshold, not moved
   | { type: 'notice'; text: string }

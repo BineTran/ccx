@@ -187,6 +187,36 @@ test('model: change when idle (next spawn has --model, same session), 409 when b
   chats.shutdown();
 });
 
+test('effort: create with effort, change when idle (next spawn has --effort, same session), default clears, bad value rejected', async () => {
+  const chats = new Chats();
+  const s = sink();
+  chats.subscribe(s.res);
+  await assert.rejects(() => chats.create({ folder: home, profile: 'main', effort: 'huge' }), /effort phải là/);
+  const m = await chats.create({ folder: home, profile: 'main', effort: 'high' });
+  assert.equal(chats.state().chats.find((c) => c.id === m.id)?.effort, 'high');
+  chats.send(m.id, 'effort? one');
+  await waitFor(() => s.evs(m.id).some((e) => e.type === 'result'));
+  assert.match(text(s.evs(m.id)), /\[effort=high\]/);
+
+  assert.throws(() => chats.setEffort(m.id, 'huge'), /effort phải là/);
+  chats.setEffort(m.id, 'low');
+  assert.deepEqual(s.evs(m.id).at(-1), { type: 'effort', effort: 'low' });
+  assert.equal(readChats().find((c) => c.id === m.id)?.effort, 'low');
+  chats.send(m.id, 'effort? two');
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'result').length === 2);
+  assert.match(text(s.evs(m.id)), /\[effort=low\] effort\? two$/);
+  const init = s.evs(m.id).filter((e) => e.type === 'init')[1] as any;
+  assert.equal(init.sessionId, 'sess-1', 'same session after the restart');
+
+  chats.setEffort(m.id, 'default');
+  assert.deepEqual(s.evs(m.id).at(-1), { type: 'effort', effort: null });
+  assert.equal(readChats().find((c) => c.id === m.id)?.effort, undefined);
+  chats.send(m.id, 'effort? three');
+  await waitFor(() => s.evs(m.id).filter((e) => e.type === 'result').length === 3);
+  assert.match(text(s.evs(m.id)), /\[effort=none\] effort\? three$/);
+  chats.shutdown();
+});
+
 test('profile: pin to another account switches with reason pin; auto unpins; title trims to 80', async () => {
   const { saveRegistry } = await import('../src/profiles.ts');
   saveRegistry({ profiles: { b: { service: null, createdAt: '2026-01-01' } as any } });

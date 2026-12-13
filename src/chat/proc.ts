@@ -10,11 +10,12 @@ export interface ProcOpts {
   env: NodeJS.ProcessEnv;
   resume?: string;
   model?: string;
+  effort?: string;
   bin?: string;
   onEvent: (e: ChatEvent) => void;
 }
 
-export function claudeArgs(o: { resume?: string; model?: string }): string[] {
+export function claudeArgs(o: { resume?: string; model?: string; effort?: string }): string[] {
   return [
     '-p',
     '--input-format', 'stream-json',
@@ -25,6 +26,7 @@ export function claudeArgs(o: { resume?: string; model?: string }): string[] {
     '--permission-prompts', 'host',
     '--permission-prompt-tool', 'stdio',
     ...(o.model ? ['--model', o.model] : []),
+    ...(o.effort ? ['--effort', o.effort] : []),
     ...(o.resume ? ['--resume', o.resume] : []),
   ];
 }

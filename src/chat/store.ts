@@ -11,6 +11,7 @@ export interface ChatMeta {
   pinned: boolean;
   sessionId?: string;
   model?: string; // opus | sonnet | haiku; none = CCX_CHAT_MODEL or claude's default
+  effort?: string; // low | medium | high | xhigh | max; none = the model's default
   allow?: string[]; // "always allow" rules of this chat, see ruleOf() in chats.ts
   createdAt: string;
   updatedAt: string;

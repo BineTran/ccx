@@ -33,6 +33,8 @@ export interface ChatsOpts {
 }
 
 export const MODELS = ['opus', 'sonnet', 'haiku'];
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const effortErr = () => new Error(`effort phải là default | ${EFFORTS.join(' | ')}`);
 
 const busyErr = () => Object.assign(new Error('chat đang chạy, dừng lượt này trước'), { status: 409 });
 
@@ -161,7 +163,7 @@ export class Chats {
     if (!p) throw new Error(`profile "${m.profile}" không còn tồn tại`);
     // A process stopped for a switch can exit after its successor started; its exit must not clear the successor.
     const proc: ChatProc = new ChatProc({
-      cwd: m.folder, env: claudeEnv(p), resume: m.sessionId, model: m.model ?? this.opts.model,
+      cwd: m.folder, env: claudeEnv(p), resume: m.sessionId, model: m.model ?? this.opts.model, effort: m.effort,
       onEvent: (e) => { if (e.type !== 'exit' || !l.proc || l.proc === proc) this.onEvent(m.id, e); },
     });
     l.proc = proc;
@@ -204,6 +206,20 @@ export class Chats {
     m.model = String(model);
     this.save();
     this.push(id, { type: 'model', model: m.model });
+  }
+
+  // Same as setModel for --effort; null / "default" goes back to the model's default.
+  setEffort(id: string, effort: unknown): void {
+    const m = this.meta(id);
+    const v = effort === null || effort === undefined || effort === 'default' ? undefined : String(effort);
+    if (v !== undefined && !EFFORTS.includes(v)) throw effortErr();
+    if (this.liveOf(id).busy) throw busyErr();
+    if (m.effort === v) return;
+    this.stopProc(id);
+    if (v) m.effort = v;
+    else delete m.effort;
+    this.save();
+    this.push(id, { type: 'effort', effort: v ?? null });
   }
 
   // "auto" = unpin; a profile name pins the chat to it (moving there now, same session).
@@ -255,10 +271,12 @@ export class Chats {
     if (!body?.folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw new Error(`thư mục không tồn tại: ${folder}`);
     const auto = !body?.profile || body.profile === 'auto';
     if (body?.model !== undefined && !MODELS.includes(String(body.model))) throw new Error(`model phải là ${MODELS.join(' | ')}`);
+    const effort = body?.effort === undefined || body.effort === null || body.effort === 'default' ? undefined : String(body.effort);
+    if (effort !== undefined && !EFFORTS.includes(effort)) throw effortErr();
     const profile = auto ? (autoPick(await this.usage())?.name ?? getDefault()) : String(body.profile);
     if (!findProfile(profile)) throw new Error(`không có profile "${profile}"`);
     const now = new Date().toISOString();
-    const m: ChatMeta = { id: randomUUID(), title: '', folder, profile, pinned: !auto, ...(body?.model ? { model: String(body.model) } : {}), createdAt: now, updatedAt: now };
+    const m: ChatMeta = { id: randomUUID(), title: '', folder, profile, pinned: !auto, ...(body?.model ? { model: String(body.model) } : {}), ...(effort ? { effort } : {}), createdAt: now, updatedAt: now };
     this.metas.push(m);
     this.save();
     return m;
@@ -330,7 +348,7 @@ export class Chats {
   }
 
   api: Api = async (req, res) => {
-    const m = req.path.match(/^\/api\/chats\/([\w-]+)(?:\/(messages|interrupt|permission|open|unpin|model|profile|title))?$/);
+    const m = req.path.match(/^\/api\/chats\/([\w-]+)(?:\/(messages|interrupt|permission|open|unpin|model|effort|profile|title))?$/);
     if (req.method === 'GET' && req.path === '/api/state') return json(res, 200, this.state());
     if (req.method === 'GET' && req.path === '/api/usage') {
       const list = await this.usage();
@@ -351,6 +369,7 @@ export class Chats {
       if (req.method === 'POST' && action === 'messages') return (this.send(id, String(req.body?.text ?? '')), json(res, 202, { ok: true }));
       if (req.method === 'POST' && action === 'unpin') return (this.unpin(id), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'model') return (this.setModel(id, req.body?.model), json(res, 200, { ok: true }));
+      if (req.method === 'POST' && action === 'effort') return (this.setEffort(id, req.body?.effort), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'profile') return (this.setProfile(id, req.body?.profile), json(res, 200, { ok: true }));
       if (req.method === 'POST' && action === 'title') return json(res, 200, { title: this.setTitle(id, req.body?.title) });
       if (req.method === 'POST' && action === 'open') return (this.open(id), json(res, 200, { ok: true }));

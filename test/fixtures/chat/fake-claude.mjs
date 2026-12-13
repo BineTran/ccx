@@ -4,6 +4,8 @@
 //   hang        streams then waits for an interrupt
 //   think       streams a thinking block first
 //   tool        runs a Read tool (tool_use + tool_result) first
+//   effort?     echo starts with [effort=<--effort or none>]
+//   diff        echo ends with a ```diff code block
 // Anything else echoes. The init event reports --model when given.
 import readline from 'node:readline';
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
@@ -34,7 +36,9 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
       waiting = 'hang';
     } else {
       delta('echo: ');
+      if (text.includes('effort?')) delta(`[effort=${arg('--effort') ?? 'none'}] `);
       delta(text);
+      if (text.includes('diff')) delta('\n\n```diff\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,3 +1,3 @@\n const a = 1\n-const b = 2\n+const b = 3\n```\n');
       out({ type: 'rate_limit_event', rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.2 }, seven_day: { utilization: 0.5 } } } });
       result();
     }

@@ -1,15 +1,16 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/quicksand";
+@import "@fontsource-variable/geist-mono";
+@import "./chat/chat.css";
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
-    --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --font-sans: var(--font);
+    --font-mono: var(--mono);
     --color-warn: var(--warn);
     --color-warn-soft: var(--warn-soft);
     --color-ok: var(--ok);
@@ -53,74 +54,41 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* v6 tokens (--bg, --fg, --card, --muted, --border, --input, --primary, --ring, …) live in chat/chat.css.
+   shadcn roles below point at them so base-ui components match the chat. */
 :root {
-    /* prototype v5 palette (light) */
-    --p-bg: #F3F3F1; --p-surface: #FFFFFF; --p-surface-2: #EEEEEB; --p-line: #E3E3DF; --p-line-strong: #CACAC4;
-    --p-fg: #1A1A1C; --p-muted: #64656B; --p-accent: #2F5BEA; --p-accent-soft: #EAF0FE; --p-accent-fg: #2340A8;
-    --p-warn: #B4530B; --p-warn-soft: #FFF3E8; --p-ok: #2E6B34;
-    color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --p-bg: #111214; --p-surface: #18191C; --p-surface-2: #222328; --p-line: #2A2C31; --p-line-strong: #3A3C43;
-    --p-fg: #E8E9EC; --p-muted: #979AA2; --p-accent: #7C9BFF; --p-accent-soft: #1D2747; --p-accent-fg: #B9C9FF;
-    --p-warn: #F0A15E; --p-warn-soft: #2E2113; --p-ok: #7FCB8A;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-    --p-bg: #111214; --p-surface: #18191C; --p-surface-2: #222328; --p-line: #2A2C31; --p-line-strong: #3A3C43;
-    --p-fg: #E8E9EC; --p-muted: #979AA2; --p-accent: #7C9BFF; --p-accent-soft: #1D2747; --p-accent-fg: #B9C9FF;
-    --p-warn: #F0A15E; --p-warn-soft: #2E2113; --p-ok: #7FCB8A;
-    color-scheme: dark;
-}
-/* shadcn roles mapped onto the prototype palette */
-:root {
-    --background: var(--p-surface);
-    --foreground: var(--p-fg);
-    --card: var(--p-surface);
-    --card-foreground: var(--p-fg);
-    --popover: var(--p-surface);
-    --popover-foreground: var(--p-fg);
-    --primary: var(--p-accent);
-    --primary-foreground: #FFFFFF;
-    --secondary: var(--p-surface-2);
-    --secondary-foreground: var(--p-fg);
-    --muted: var(--p-surface-2);
-    --muted-foreground: var(--p-muted);
-    --accent: var(--p-accent-soft);
-    --accent-foreground: var(--p-accent-fg);
-    --destructive: #D64545;
-    --border: var(--p-line);
-    --input: var(--p-line-strong);
-    --ring: var(--p-accent);
-    --chart-1: var(--p-accent);
-    --chart-2: var(--p-ok);
-    --chart-3: var(--p-warn);
-    --chart-4: var(--p-muted);
-    --chart-5: var(--p-line-strong);
-    --radius: 0.5rem;
-    --sidebar: var(--p-bg);
-    --sidebar-foreground: var(--p-fg);
-    --sidebar-primary: var(--p-accent);
-    --sidebar-primary-foreground: #FFFFFF;
-    --sidebar-accent: var(--p-accent-soft);
-    --sidebar-accent-foreground: var(--p-accent-fg);
-    --sidebar-border: var(--p-line);
-    --sidebar-ring: var(--p-accent);
-    --warn: var(--p-warn);
-    --warn-soft: var(--p-warn-soft);
-    --ok: var(--p-ok);
+    --background: var(--bg);
+    --foreground: var(--fg);
+    --card-foreground: var(--fg);
+    --popover: var(--card);
+    --popover-foreground: var(--fg);
+    --primary-foreground: var(--primary-fg);
+    --secondary: var(--muted);
+    --secondary-foreground: var(--fg);
+    --muted-foreground: var(--muted-fg);
+    --accent: var(--hover);
+    --accent-foreground: var(--fg);
+    --destructive: var(--err);
+    --chart-1: var(--run);
+    --chart-2: var(--ok);
+    --chart-3: var(--warn);
+    --chart-4: var(--muted-fg);
+    --chart-5: var(--input);
+    --sidebar: var(--shell);
+    --sidebar-foreground: var(--fg);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-fg);
+    --sidebar-accent: var(--hover);
+    --sidebar-accent-foreground: var(--fg);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
+    --warn-soft: var(--warn-bg);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
     }
-  body {
-    @apply bg-background text-foreground;
-    }
-  html {
-    @apply font-sans;
-    }
 }
+
+#root { height: 100%; }

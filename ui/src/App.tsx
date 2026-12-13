@@ -1,22 +1,35 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { Eye, EyeOff, X } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
-import { Input } from "@/components/ui/input"
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
 import { api, post } from "@/lib/api"
 import { connectEvents } from "@/chat/events"
+import { I } from "@/chat/icons"
 import { close, leaf, leaves, MAX_PANES, setChat, setRatio, split, type Node } from "@/chat/layout"
 import { NewChat } from "@/chat/NewChat"
 import { Pane } from "@/chat/Pane"
-import { NamesCtx, read, write } from "@/chat/prefs"
+import { drafts, NamesCtx, read, write } from "@/chat/prefs"
 import { Sidebar } from "@/chat/Sidebar"
+import { Split } from "@/chat/Split"
 import { Pool } from "@/chat/Pool"
 import { storeOf } from "@/chat/store"
 import type { AppState, ChatInfo, UsageInfo } from "@/chat/types"
 
 const LAYOUT_KEY = "ccx-layout"
 const EYE_KEY = "ccx-show-names"
+const THEME_KEY = "ccx-theme" // "light" | "dark" | null (follow the system)
+const SIDE_KEY = "ccx-side-open"
+
+const darkQuery = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : null
+const useSystemDark = () => useSyncExternalStore(
+  (f) => { darkQuery?.addEventListener("change", f); return () => darkQuery?.removeEventListener("change", f) },
+  () => darkQuery?.matches ?? false,
+)
+
+// Orange top line while any chat is busy (prototype #loader). Subscribes to every chat store.
+function useAnyBusy(ids: string[]) {
+  const key = ids.join(",")
+  const sub = useCallback((f: () => void) => { const offs = ids.map((id) => storeOf(id).subscribe(f)); return () => offs.forEach((o) => o()) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  return useSyncExternalStore(sub, () => ids.some((id) => storeOf(id).get().busy))
+}
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null)
@@ -24,10 +37,20 @@ export function App() {
   const [online, setOnline] = useState(true)
   const [tree, setTreeRaw] = useState<Node>(() => read<Node>(LAYOUT_KEY, leaf()))
   const [show, setShowRaw] = useState(() => read(EYE_KEY, true))
+  const [theme, setThemeRaw] = useState<"light" | "dark" | null>(() => read(THEME_KEY, null))
+  const [sideOpen, setSideRaw] = useState(() => read(SIDE_KEY, window.innerWidth > 700))
   const [focus, setFocus] = useState<string | null>(null)
-  const [all, setAll] = useState("")
   const setTree = (t: Node) => { setTreeRaw(t); write(LAYOUT_KEY, t) }
   const setShow = (v: boolean) => { setShowRaw(v); write(EYE_KEY, v) }
+  const setSide = (v: boolean) => { setSideRaw(v); write(SIDE_KEY, v) }
+  const systemDark = useSystemDark()
+  const dark = theme ? theme === "dark" : systemDark
+  useEffect(() => {
+    if (theme) document.documentElement.dataset.theme = theme
+    else delete document.documentElement.dataset.theme
+  }, [theme])
+  // Click toggles away from what is shown; picking the system's own value again means "follow the system".
+  const toggleTheme = () => { const next = dark ? "light" : "dark"; const v = next === (systemDark ? "dark" : "light") ? null : next; setThemeRaw(v); write(THEME_KEY, v) }
 
   const [usage, setUsage] = useState<UsageInfo | null>(null)
   const load = useCallback(() => {
@@ -41,6 +64,7 @@ export function App() {
   // Every chat shown in a pane gets its history: live buffer, or the transcript for a chat from an earlier run.
   const openKey = [...openIds].sort().join(",")
   useEffect(() => { for (const id of openIds) if (!storeOf(id).get().items.length) post(`/api/chats/${id}/open`).catch(() => {}) }, [openKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const anyBusy = useAnyBusy(useMemo(() => (state?.chats ?? []).map((c) => c.id), [state]))
 
   const label = useCallback((p: string) => {
     if (show || !state) return p
@@ -50,40 +74,38 @@ export function App() {
   if (error) return <p className="p-6 text-sm text-destructive">{error}</p>
   if (!state) return <p className="p-6 text-sm text-muted-foreground">Đang tải…</p>
   const byId = new Map(state.chats.map((c) => [c.id, c]))
+  const focused = panes.find((l) => l.id === focus) ?? panes[0]
 
   const pick = (c: ChatInfo) => {
     if (openIds.has(c.id)) return
-    const target = panes.find((l) => l.id === focus && !l.chatId) ?? panes.find((l) => !l.chatId) ?? panes.find((l) => l.id === focus) ?? panes[0]
+    const target = panes.find((l) => l.id === focus && !l.chatId) ?? panes.find((l) => !l.chatId) ?? focused
     setTree(setChat(tree, target.id, c.id))
+    if (window.innerWidth <= 700) setSide(false)
   }
   const doSplit = (id: string, dir: "h" | "v") => { const [t, nid] = split(tree, id, dir); if (nid) { setTree(t); setFocus(nid) } }
   const doClose = (id: string) => setTree(panes.length > 1 ? close(tree, id) : setChat(tree, id, null))
-  const broadcast = (e: React.FormEvent) => {
-    e.preventDefault()
-    const text = all.trim()
+  // Sends the focused pane's unsent text to every open chat that is idle.
+  const bcText = focused.chatId ? (drafts.get(focused.chatId) ?? "").trim() : ""
+  const broadcast = () => {
+    const text = focused.chatId ? (drafts.get(focused.chatId) ?? "").trim() : ""
     if (!text) return
-    setAll("")
     for (const id of openIds) if (!storeOf(id).get().busy) post(`/api/chats/${id}/messages`, { text }).catch(() => {})
   }
 
   const render = (n: Node): React.ReactNode => {
     if (n.t === "s") return (
-      <ResizablePanelGroup key={n.id} orientation={n.dir === "h" ? "horizontal" : "vertical"}
-        defaultLayout={n.r ? { [`${n.id}-a`]: n.r, [`${n.id}-b`]: 100 - n.r } : undefined}
-        onLayoutChanged={(l) => { const r = l[`${n.id}-a`]; if (r && Math.abs(r - (n.r ?? 50)) > 0.5) setTreeRaw((t) => { const nt = setRatio(t, n.id, Math.round(r * 10) / 10); write(LAYOUT_KEY, nt); return nt }) }}>
-        <ResizablePanel id={`${n.id}-a`} minSize="15">{render(n.a)}</ResizablePanel>
-        <ResizableHandle withHandle />
-        <ResizablePanel id={`${n.id}-b`} minSize="15">{render(n.b)}</ResizablePanel>
-      </ResizablePanelGroup>
+      <Split key={n.id} node={n} onRatio={(r) => setTreeRaw((t) => { const nt = setRatio(t, n.id, r); write(LAYOUT_KEY, nt); return nt })}>
+        {[render(n.a), render(n.b)]}
+      </Split>
     )
     const chat = n.chatId ? byId.get(n.chatId) : undefined
     const closeBtn = panes.length > 1 || chat
-      ? <Button size="icon-xs" variant="ghost" aria-label="Đóng pane" data-testid="close-pane" onClick={() => doClose(n.id)}><X /></Button>
+      ? <button className="ibtn" aria-label="Đóng pane" data-testid="close-pane" onClick={() => doClose(n.id)}>{I.x}</button>
       : null
     return (
       <ContextMenu key={n.id}>
         <ContextMenuTrigger data-testid="pane-slot" data-leaf={n.id} onFocusCapture={() => setFocus(n.id)} onPointerDown={() => setFocus(n.id)}
-          className={`block h-full min-h-0 ${focus === n.id && panes.length > 1 ? "ring-1 ring-inset ring-primary/30" : ""}`}>
+          className={`pane${focused.id === n.id && panes.length > 1 ? " focus" : ""}`}>
           {chat
             ? <Pane chat={chat} extra={closeBtn} />
             : <div className="relative h-full overflow-y-auto">
@@ -104,25 +126,29 @@ export function App() {
 
   return (
     <NamesCtx.Provider value={label}>
-      <div className="flex h-svh flex-col">
-        <div className="flex items-center gap-3 border-b px-4 py-2 text-sm">
-          <span className="font-heading font-medium">ccx chat</span>
-          {!online && <span className="text-xs text-destructive">mất kết nối server</span>}
-          <span className="text-xs text-muted-foreground">{panes.length}/{MAX_PANES} pane · chuột phải để split</span>
-          {openIds.size > 1 && (
-            <form onSubmit={broadcast} className="ml-auto flex w-full max-w-md items-center gap-2">
-              <Input data-testid="broadcast" value={all} onChange={(e) => setAll(e.target.value)} placeholder={`Gửi cho ${openIds.size} pane…`} className="h-7 text-xs" />
-              <Button type="submit" size="sm" variant="outline" disabled={!all.trim()}>Gửi tất cả</Button>
-            </form>
-          )}
-          <Button size="icon-sm" variant="ghost" className={openIds.size > 1 ? "" : "ml-auto"} data-testid="eye" aria-pressed={show}
-            title={show ? "Ẩn tên profile" : "Hiện tên profile"} onClick={() => setShow(!show)}>{show ? <Eye /> : <EyeOff />}</Button>
+      <div id="loader" aria-hidden="true" className={anyBusy ? "on" : ""} />
+      <div className={sideOpen ? "app" : "app noside"}>
+        <header className="top">
+          <button className="ibtn" aria-label="Ẩn hoặc hiện danh sách chat" aria-expanded={sideOpen} onClick={() => setSide(!sideOpen)}>{I.side}</button>
+          <div className="brand"><span className="mark" aria-hidden="true">cx</span>ccx chat</div>
+          <span className="hint">
+            {online ? `${panes.length} pane · ⌘D split phải · ⌘⇧D split xuống · chuột phải để mở menu` : "Mất kết nối server"}
+          </span>
+          <span className="grow" />
+          <button className="btn ghost sm" data-testid="broadcast" disabled={openIds.size < 2 || !bcText} onClick={broadcast}
+            title="Gửi nội dung ở pane đang chọn cho mọi pane">{I.bc}<span className="bc-label">Gửi cho mọi pane</span></button>
+          <button className="ibtn" data-testid="eye" aria-pressed={!show} aria-label="Ẩn hoặc hiện tên profile"
+            title={show ? "Ẩn tên profile" : "Hiện tên profile"} onClick={() => setShow(!show)}>{show ? I.eye : I.eyeOff}</button>
+          <button className="ibtn" data-testid="theme" aria-label="Đổi giao diện sáng hoặc tối" onClick={toggleTheme}>{dark ? I.sun : I.moon}</button>
+        </header>
+        <div className="mid">
+          <aside className="side" aria-label="Danh sách chat"><Sidebar state={state} openIds={openIds} onPick={pick} /></aside>
+          <main className="panel">
+            <div className="work">{render(tree)}</div>
+            <Pool info={usage} state={state} onSaved={load} />
+          </main>
+          <div className="scrim" onClick={() => setSide(false)} />
         </div>
-        <div className="flex min-h-0 flex-1">
-          <div className="w-64 shrink-0"><Sidebar state={state} openIds={openIds} onPick={pick} /></div>
-          <main className="min-h-0 min-w-0 flex-1">{render(tree)}</main>
-        </div>
-        <Pool info={usage} state={state} onSaved={load} />
       </div>
     </NamesCtx.Provider>
   )

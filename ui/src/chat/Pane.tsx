@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { post } from "@/lib/api"
 import { storeOf } from "./store"
-import { useProfileLabel } from "./prefs"
+import { drafts, useProfileLabel } from "./prefs"
 import { Message } from "./Message"
 import type { ChatInfo } from "./types"
 
@@ -15,6 +15,7 @@ export function Pane({ chat, extra }: { chat: ChatInfo; extra?: React.ReactNode 
   const store = storeOf(chat.id)
   const s = useSyncExternalStore(store.subscribe, store.get)
   const [draft, setDraft] = useState("")
+  useEffect(() => { drafts.set(chat.id, draft) }, [chat.id, draft])
   const [error, setError] = useState<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)

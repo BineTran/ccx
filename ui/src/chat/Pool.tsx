@@ -4,24 +4,33 @@ import { I } from "./icons"
 import { useProfileLabel } from "./prefs"
 import type { AppState, UsageInfo, UsageRow } from "./types"
 
-// Pool of prototype v6: `.sbar` meters under the panes, and the 330px `.pool` drawer with one `.acc`
+// Pool: the quota status bar under the workspace, and the 330px `.pool` drawer with one `.acc`
 // card per account (5h bar with threshold mark, 7-day bar, reset time, chats on it) and the threshold slider.
 // Differs from the prototype on purpose: no "Giả lập" buttons, plan label = shortened email (+ "main").
 const level = (q: number | undefined, at: number) => (q === undefined ? "" : q >= 100 ? "err" : q >= at ? "warn" : "ok")
 const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : "—")
 const pct = (u: UsageRow, k: "fiveHour" | "sevenDay") => (u.state === "ok" && u[k] !== undefined ? `${Math.round(u[k]!)}%` : u.state)
 
-export function PoolBar({ info, onOpen }: { info: UsageInfo | null; onOpen: () => void }) {
+// Full-width status bar (redesign `.statusbar`): one quota pill per account, the focused pane's account outlined.
+export function PoolBar({ info, active, onOpen }: { info: UsageInfo | null; active?: string; onOpen: () => void }) {
   const label = useProfileLabel()
   if (!info) return null
   return (
-    <button type="button" className="sbar" data-testid="pool" aria-label="Mở pool account" onClick={onOpen}>
-      {info.usage.map((u) => (
-        <span key={u.name} className="meter" data-testid="pool-row"><span>{label(u.name)}</span>
-          <span className="bar"><i className={level(u.fiveHour, info.switchAt)} style={{ width: `${Math.min(100, u.fiveHour ?? 0)}%` }} /></span>
-          <span className="pc">{pct(u, "fiveHour")}</span></span>
-      ))}
-      <span className="thl">Ngưỡng chuyển {info.switchAt}%</span>
+    <button type="button" className="statusbar" data-testid="pool" aria-label="Mở pool account" onClick={onOpen}>
+      <span className="quota-pool">
+        {info.usage.map((u) => {
+          const locked = u.state !== "ok" || (u.fiveHour ?? 0) >= 100
+          const fill = locked ? "locked" : (u.fiveHour ?? 0) >= info.switchAt ? "mid" : "ok"
+          return (
+            <span key={u.name} className={`quota-pill${u.name === active ? " active-acc" : ""}`} data-testid="pool-row">
+              <span className="quota-name">{label(u.name)}</span>
+              <span className="quota-bar-track"><i className={`quota-bar-fill ${fill}`} style={{ width: `${Math.min(100, u.fiveHour ?? 0)}%` }} /></span>
+              <span className={`quota-val${locked ? " locked" : ""}`}>{pct(u, "fiveHour")}</span>
+            </span>
+          )
+        })}
+      </span>
+      <span className="threshold-pill">{I.swap}Ngưỡng chuyển <strong>{info.switchAt}%</strong></span>
     </button>
   )
 }

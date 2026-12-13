@@ -17,6 +17,7 @@ const LAYOUT_KEY = "ccx-layout"
 const EYE_KEY = "ccx-show-names"
 const THEME_KEY = "ccx-theme" // "light" | "dark" | null (follow the system)
 const SIDE_KEY = "ccx-side-open"
+const QUOTA_KEY = "ccx-show-quota"
 
 const darkQuery = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : null
 const useSystemDark = () => useSyncExternalStore(
@@ -42,6 +43,8 @@ function AppInner() {
   const [theme, setThemeRaw] = useState<"light" | "dark" | null>(() => read(THEME_KEY, null))
   const [sideOpen, setSideRaw] = useState(() => read(SIDE_KEY, window.innerWidth > 700))
   const [poolOpen, setPool] = useState(false)
+  const [quotaBar, setQuotaRaw] = useState(() => read(QUOTA_KEY, true))
+  const setQuotaBar = (v: boolean) => { setQuotaRaw(v); write(QUOTA_KEY, v) }
   const [focus, setFocus] = useState<string | null>(null)
   const setTree = (t: Node) => { setTreeRaw(t); write(LAYOUT_KEY, t) }
   const setShow = (v: boolean) => { setShowRaw(v); write(EYE_KEY, v) }
@@ -108,6 +111,7 @@ function AppInner() {
   const doSplit = (id: string, dir: "h" | "v") => { const [t, nid] = split(tree, id, dir); if (nid) { setTree(t); setFocus(nid) } }
   const doClose = (id: string) => setTree(panes.length > 1 ? close(tree, id) : setChat(tree, id, null))
   const quota = Object.fromEntries((usage?.usage ?? []).map((u) => [u.name, u.fiveHour]))
+  const focusedProfile = focused.chatId ? (storeOf(focused.chatId).get().profile ?? byId.get(focused.chatId)?.profile) : undefined
   splitRef.current = (down) => doSplit(focused.id, down ? "v" : "h")
   // One menu for ⋯ and right click (prototype paneMenu).
   const paneMenu = (id: string, chat?: ChatInfo): MenuRow[] => [
@@ -155,29 +159,39 @@ function AppInner() {
     <NamesCtx.Provider value={label}>
       <div id="loader" aria-hidden="true" className={anyBusy ? "on" : ""} />
       <div className={`app${sideOpen ? "" : " noside"}${poolOpen ? " pooled" : ""}`}>
-        <header className="top">
-          <button className="ibtn" aria-label="Ẩn hoặc hiện danh sách chat" aria-expanded={sideOpen} onClick={() => setSide(!sideOpen)}>{I.side}</button>
-          <div className="brand"><span className="mark" aria-hidden="true">cx</span>ccx chat</div>
-          <span className="hint">
-            {online ? `${panes.length} pane · ⌘D split phải · ⌘⇧D split xuống · chuột phải để mở menu` : "Mất kết nối server"}
-          </span>
-          <span className="grow" />
-          <button className="btn ghost sm" data-testid="broadcast" disabled={openIds.size < 2 || !bcText} onClick={broadcast}
-            title="Gửi nội dung ở pane đang chọn cho mọi pane">{I.bc}<span className="bc-label">Gửi cho mọi pane</span></button>
-          <button className="ibtn" data-testid="eye" aria-pressed={!show} aria-label="Ẩn hoặc hiện tên profile"
-            title={show ? "Ẩn tên profile" : "Hiện tên profile"} onClick={() => setShow(!show)}>{show ? I.eye : I.eyeOff}</button>
-          <button className="ibtn" data-testid="theme" aria-label="Đổi giao diện sáng hoặc tối" onClick={toggleTheme}>{dark ? I.sun : I.moon}</button>
+        <header className="topbar">
+          <div className="topbar-left">
+            <button className="icon-btn" aria-label="Ẩn hoặc hiện danh sách chat" aria-expanded={sideOpen} onClick={() => setSide(!sideOpen)}>{I.side}</button>
+            <div className="brand"><span className="brand-logo" aria-hidden="true">cx</span>ccx chat</div>
+            <span className="divider-v" />
+            <div className="pane-controls" role="group" aria-label="Bố cục pane">
+              <button type="button" className={`pane-pill-btn${panes.length === 1 ? " active" : ""}`} data-testid="one-pane"
+                onClick={() => { setTree(leaf(focused.chatId)); setFocus(null) }}>{I.one}1 pane</button>
+              <button type="button" className="pane-pill-btn" data-testid="top-split-right" disabled={panes.length >= MAX_PANES}
+                onClick={() => doSplit(focused.id, "h")}>{I.splitR}Split phải <span className="kbd">⌘D</span></button>
+              <button type="button" className="pane-pill-btn" data-testid="top-split-down" disabled={panes.length >= MAX_PANES}
+                onClick={() => doSplit(focused.id, "v")}>{I.splitD}Split xuống <span className="kbd">⌘⇧D</span></button>
+            </div>
+            {!online && <span className="offline" role="status">{I.off}Mất kết nối server</span>}
+          </div>
+          <div className="topbar-right">
+            <button className="broadcast-btn" data-testid="broadcast" disabled={openIds.size < 2 || !bcText} onClick={broadcast}
+              title="Gửi nội dung ở pane đang chọn cho mọi pane">{I.bc}<span className="bc-label">Gửi mọi pane</span></button>
+            <button className="icon-btn" data-testid="eye" aria-pressed={!show} aria-label="Ẩn hoặc hiện tên profile"
+              title={show ? "Ẩn tên profile" : "Hiện tên profile"} onClick={() => setShow(!show)}>{show ? I.eye : I.eyeOff}</button>
+            <button className={`icon-btn${quotaBar ? " active" : ""}`} data-testid="quota-toggle" aria-pressed={quotaBar} aria-label="Ẩn hoặc hiện thanh quota"
+              title={quotaBar ? "Ẩn thanh quota" : "Hiện thanh quota"} onClick={() => setQuotaBar(!quotaBar)}>{I.gauge}</button>
+            <button className="icon-btn" data-testid="theme" aria-label="Đổi giao diện sáng hoặc tối" onClick={toggleTheme}>{dark ? I.sun : I.moon}</button>
+          </div>
         </header>
-        <div className="mid">
-          <aside className="side" aria-label="Danh sách chat"><Sidebar state={state} openIds={openIds} focusChat={focused.chatId ?? undefined} quota={quota} onPick={pick} onNew={newChat}
+        <div className="workspace">
+          <aside className="sidebar" aria-label="Danh sách chat"><Sidebar state={state} openIds={openIds} focusChat={focused.chatId ?? undefined} quota={quota} onPick={pick} onNew={newChat}
             onClose={() => setSide(false)} paneMenu={(cid) => { const l = panes.find((x) => x.chatId === cid)!; return paneMenu(l.id, byId.get(cid)) }} /></aside>
-          <main className="panel">
-            <div className="work">{render(tree)}</div>
-            <PoolBar info={usage} onOpen={() => setPool(!poolOpen)} />
-          </main>
+          <main className="panes-stage">{render(tree)}</main>
           {poolOpen && <PoolDrawer info={usage} state={state} onClose={() => setPool(false)} onSaved={load} />}
           <div className="scrim" onClick={() => { setSide(false); setPool(false) }} />
         </div>
+        {quotaBar && <PoolBar info={usage} active={focusedProfile} onOpen={() => setPool(!poolOpen)} />}
       </div>
     </NamesCtx.Provider>
   )

@@ -37,5 +37,9 @@ export const I = {
   doc: svg(<><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h5" /></>, 16),
   pin: svg(<><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z" /></>, 13),
   auto: svg(<><path d="M21 12a9 9 0 0 1-15.5 6.3M3 12a9 9 0 0 1 15.5-6.3M21 3v6h-6M3 21v-6h6" /></>, 13),
+  one: svg(<><rect x="3" y="4" width="18" height="16" rx="2" /></>, 14),
+  gauge: svg(<><path d="M3 20h18M6 16v-4M10 16V8M14 16v-6M18 16V5" /></>, 16),
+  branch: svg(<><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="7" r="2" /><path d="M6 7v10M18 9c0 5-12 3-12 8" /></>, 11),
+  off: svg(<><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.7M19 13a10 10 0 0 0-2-1.6M12 20h.01" /></>, 13),
   bc: svg(<><path d="M3 11l18-8-8 18-2-8z" /></>, 14),
 }

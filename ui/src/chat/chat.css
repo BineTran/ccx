@@ -395,6 +395,7 @@ svg { flex: none; }
 .account-quota-mini { font-family: var(--mono); font-size: 10.5px; color: var(--text-muted); padding: 1px 5px; border-radius: 99px; background: var(--bg-shell); }
 @container (max-width: 520px) { .account-mode-tag, .account-arrow, .account-quota-mini { display: none; } }
 .sidebar-profile-pill { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+.sidebar-profile-pill.guess { border-style: dashed; opacity: .75; }
 .sidebar-profile-pill.p-cli { color: var(--text-muted, #8b8fa3); background: color-mix(in oklab, currentColor 10%, transparent); border-color: color-mix(in oklab, currentColor 25%, transparent); }
 .p-emerald { background: var(--emerald-bg); border-color: var(--emerald-bd); color: var(--emerald); }
 .p-indigo { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent-soft); }

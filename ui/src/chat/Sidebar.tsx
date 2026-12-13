@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { I } from "./icons"
 import { ago } from "./NewChat"
 import { useOverlay, type MenuRow } from "./overlay"
-import { accountView, type Quota } from "./account"
+import { accountView, predictAuto, type Quota } from "./account"
 import { read, write } from "./prefs"
 import { STATUS, statusOf, type Status } from "./status"
 import { storeOf } from "./store"
@@ -56,15 +56,18 @@ function Item({ c, open, cur, quota, switchAt, onClick, onMenu }: { c: ChatInfo;
   )
 }
 
-function CliItem({ s, quota, switchAt, onClick, onMenu }: { s: CliSession; quota: Quota; switchAt: number; onClick: () => void; onMenu: (e: React.MouseEvent) => void }) {
-  const v = s.profile ? accountView(false, s.profile, quota, switchAt) : undefined
+// Profile pill: the account that ran the session; older transcripts do not say, so show where Auto would start it (dashed).
+function CliItem({ s, autoTo, quota, switchAt, onClick, onMenu }: { s: CliSession; autoTo: string; quota: Quota; switchAt: number; onClick: () => void; onMenu: (e: React.MouseEvent) => void }) {
+  const guess = !s.profile
+  const v = accountView(false, s.profile ?? autoTo, quota, switchAt)
   return (
     <button type="button" className="si" data-testid="cli-item" title={`Claude Code session ${s.sessionId}: opening it brings it into ccx chat (same session, --resume)`} onClick={onClick} onContextMenu={onMenu}>
       <span className="dot new" />
       <span className="sb">
         <span className="r1"><span className="t">{s.title}</span><span className="w">{ago(s.updatedAt)}</span></span>
         <span className="r2">
-          {v && <span className={`sidebar-profile-pill p-${v.tone}`} data-testid="chat-profile" title={`Ran on ${v.name}${v.pct !== undefined ? ` · ${v.pct}% of 5h quota` : ""}`}>{v.mark} {v.name}</span>}
+          <span className={`sidebar-profile-pill p-${v.tone}${guess ? " guess" : ""}`} data-testid="chat-profile"
+            title={`${guess ? `Account unknown (older transcript): Auto would open it on ${v.name}` : `Ran on ${v.name}`}${v.pct !== undefined ? ` · ${v.pct}% of 5h quota` : ""}`}>{v.mark} {v.name}</span>
           <span className="sidebar-profile-pill p-cli" data-testid="cli-tag" title="Started outside ccx chat (terminal, IDE, desktop)">cli</span>
           {s.branch && <span className="branch-tag" title={s.branch}>{I.branch}{s.branch}</span>}
           {s.active && <span className="nosess" data-testid="cli-active" title="Written in the last 2 minutes: it may still be open in a terminal">• active in terminal</span>}
@@ -79,6 +82,7 @@ export function Sidebar({ state, openIds, focusChat, quota, switchAt, sessions, 
   const [f, setF] = useState<Filter>(() => ({ ...F0, ...read(FILTER_KEY, F0), q: "" }))
   const set = (p: Partial<Filter>) => setF((o) => { const n = { ...o, ...p }; write(FILTER_KEY, { ...n, q: "" }); return n })
   const q = f.q.trim().toLowerCase()
+  const autoTo = predictAuto(state.profiles.map((p) => p.name), quota, switchAt, state.defaultProfile)
   const textOk = (title: string, folder: string) => !q || title.toLowerCase().includes(q) || folder.toLowerCase().includes(q)
   const chatRows: Row[] = f.src === "cli" ? [] : state.chats
     .filter((c) => textOk(c.title, c.folder)
@@ -152,7 +156,7 @@ export function Sidebar({ state, openIds, focusChat, quota, switchAt, sessions, 
           <div key={folder}>
             <div className="grp folder-header" title={folder}><span className="folder-name">{I.folder}{base(folder)}</span><span className="n">{g.length}</span></div>
             {g.map((r) => {
-              if (r.kind === "cli") return <CliItem key={r.s.sessionId} s={r.s} quota={quota} switchAt={switchAt} onClick={() => onPickSession(r.s, "here")}
+              if (r.kind === "cli") return <CliItem key={r.s.sessionId} s={r.s} autoTo={autoTo} quota={quota} switchAt={switchAt} onClick={() => onPickSession(r.s, "here")}
                 onMenu={(e) => { e.preventDefault(); menu(cliMenu(r.s), e.clientX, e.clientY) }} />
               const c = r.c
               const open = openIds.has(c.id)

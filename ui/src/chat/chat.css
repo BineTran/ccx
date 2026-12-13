@@ -380,3 +380,57 @@ svg { flex: none; }
 
 /* Tailwind preflight makes svg display:block; the components rely on inline svg. */
 .app svg, .pop svg { display: inline-block; vertical-align: -2px; flex: none; }
+
+/* ---- Studio v2 (updated redesign): account pill, pane badge, sidebar profile pill, effort, tool card, code block ---- */
+.pane-index-badge { font-family: var(--mono); font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 5px; background: var(--bg-surface); border: 1px solid var(--border-subtle); color: var(--text-muted); flex: none; }
+.pane.focus .pane-index-badge { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent-soft); }
+.account-pill { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px 0 6px; border-radius: 99px; background: var(--bg-surface); border: 1px solid var(--border-subtle); font-size: 12px; color: var(--text-primary); white-space: nowrap; flex: none; transition: border-color .15s, background .15s; }
+.account-pill:hover { border-color: var(--border-default); background: var(--bg-surface-hover); }
+.account-pill > svg { color: var(--text-muted); }
+.account-mode-tag { color: var(--text-secondary); font-size: 11.5px; }
+.account-arrow { color: var(--text-muted); font-size: 11px; }
+.account-resolved-badge { display: inline-flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 11.5px; font-weight: 600; color: var(--emerald); }
+.account-resolved-badge.indigo { color: var(--accent-soft); }
+.account-resolved-badge.amber { color: var(--amber); }
+.account-quota-mini { font-family: var(--mono); font-size: 10.5px; color: var(--text-muted); padding: 1px 5px; border-radius: 99px; background: var(--bg-shell); }
+@container (max-width: 520px) { .account-mode-tag, .account-arrow, .account-quota-mini { display: none; } }
+.sidebar-profile-pill { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+.p-emerald { background: var(--emerald-bg); border-color: var(--emerald-bd); color: var(--emerald); }
+.p-indigo { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent-soft); }
+.p-amber { background: var(--amber-bg); border-color: var(--amber-bd); color: var(--amber); }
+.nosess { font-size: 10.5px; color: var(--text-muted); white-space: nowrap; }
+.dot.new { background: var(--accent-soft); }
+.profile-chip-inline { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 6px; font-family: var(--mono); font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.composer-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.effort-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; }
+.effort-bars span { width: 2.5px; border-radius: 99px; background: var(--border-strong); transition: background .15s; }
+.effort-bars span:nth-child(1) { height: 4px; }
+.effort-bars span:nth-child(2) { height: 6.5px; }
+.effort-bars span:nth-child(3) { height: 9px; }
+.effort-bars span:nth-child(4) { height: 11px; }
+.effort-bars[data-level="default"] span:nth-child(-n+2), .effort-bars[data-level="low"] span:nth-child(1), .effort-bars[data-level="medium"] span:nth-child(-n+2),
+.effort-bars[data-level="high"] span:nth-child(-n+3), .effort-bars[data-level="xhigh"] span { background: var(--accent-soft); }
+.effort-bars[data-level="max"] span { background: var(--amber); }
+.effort-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 7px; font-size: 12px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; }
+.effort-btn:hover:not(:disabled) { background: var(--bg-surface-hover); color: var(--text-primary); }
+.effort-btn:disabled { opacity: .6; cursor: not-allowed; }
+.effort-btn > svg { color: var(--text-muted); }
+.pop .desc { font-size: 10.5px; color: var(--text-muted); margin-left: auto; padding-left: 10px; }
+.quota-pill .using-tag { font-size: 9.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; background: var(--emerald-bg); color: var(--emerald); }
+.tool-call-card { width: 100%; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; text-align: left; transition: border-color .15s; }
+.tool-call-card:hover { border-color: var(--border-default); }
+.tool-call-left { display: flex; align-items: center; gap: 8px; min-width: 0; font-family: var(--mono); font-size: 11.5px; color: var(--text-secondary); }
+.tool-call-left b { font-weight: 600; color: var(--text-primary); flex: none; }
+.tool-call-left .cmd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-call-left .ic { display: inline-flex; flex: none; }
+.tool-call-right { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted); flex: none; }
+.tool-call-right .chev { display: inline-flex; transition: transform .15s; }
+.tool-call-card[aria-expanded="true"] .tool-call-right .chev { transform: rotate(90deg); }
+.tool-out { margin: 4px 0 0; background: var(--bg-shell); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 10px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.55; overflow-x: auto; max-height: 260px; color: var(--text-primary); }
+.tool-out .d { color: var(--text-muted); }
+.code-block { margin: 6px 0; background: var(--bg-shell); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); overflow: hidden; font-family: var(--mono); font-size: 12px; }
+.code-block-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 12px; background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle); font-size: 11px; color: var(--text-muted); }
+.md .code-block pre { margin: 0; border: 0; border-radius: 0; background: none; padding: 12px; }
+.diff-add { color: var(--emerald); }
+.diff-del { color: var(--rose); }
+.hero p .muted { color: var(--text-muted); }

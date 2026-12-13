@@ -3,8 +3,8 @@ import type { PaneState } from "./store"
 // Pane status, same table as prototype v6 (STATUS): [dot/text class, label].
 export type Status = "idle" | "thinking" | "tool" | "waiting" | "streaming" | "done" | "stopped" | "blocked"
 export const STATUS: Record<Status, [string, string]> = {
-  idle: ["", "rảnh"], thinking: ["run", "đang nghĩ"], tool: ["run", "đang chạy tool"], waiting: ["wait", "chờ bạn duyệt"],
-  streaming: ["run", "đang trả lời"], done: ["ok", "xong"], stopped: ["", "đã dừng"], blocked: ["err", "không chạy được"],
+  idle: ["", "idle"], thinking: ["run", "thinking"], tool: ["run", "running tool"], waiting: ["wait", "waiting for you"],
+  streaming: ["run", "responding"], done: ["ok", "done"], stopped: ["", "stopped"], blocked: ["err", "can't run"],
 }
 
 export function statusOf(s: Pick<PaneState, "items" | "busy" | "done">): Status {

@@ -3,7 +3,8 @@ import { post } from "@/lib/api"
 import { I } from "./icons"
 import { Messages, modelName } from "./Message"
 import { useOverlay, type MenuRow } from "./overlay"
-import { drafts, useProfileLabel } from "./prefs"
+import { AccountPill, accountRows, accountView, EffortPick, ProfileChip, type Quota } from "./account"
+import { drafts } from "./prefs"
 import { STATUS, statusOf } from "./status"
 import { storeOf } from "./store"
 import type { ChatInfo, ProfileInfo } from "./types"
@@ -11,22 +12,23 @@ import type { ChatInfo, ProfileInfo } from "./types"
 const short = (p: string) => p.replace(/^\/Users\/[^/]+/, "~")
 const base = (p: string) => p.split("/").filter(Boolean).at(-1) ?? p
 export const MODELS = ["opus", "sonnet", "haiku"] as const
-const SUGGEST = ["Chạy test", "Review diff hiện tại", "Commit thay đổi", "Tóm tắt việc đã làm"]
+const SUGGEST = ["Run tests", "Review the current diff", "Commit changes", "Summarize what was done"]
 
 interface Props {
   chat: ChatInfo
   profiles: ProfileInfo[]
-  quota: Record<string, number | undefined> // 5h usage % per profile, for the profile menu
+  quota: Quota // 5h usage % per profile, for the account pill and menu
+  switchAt: number
+  index: number // P1, P2… in the header
   menu: () => MenuRow[] // shared pane menu (⋯ and right click)
   renaming: boolean
   setRenaming: (v: boolean) => void
   onChanged: () => void // reload the chat list after a server-side change
 }
 
-// One chat pane in the DOM of prototype v6: header `.ph`, `.body` messages, composer `.cw`.
+// One chat pane: header `.ph` (P badge, title, path, account pill, status), `.body` messages, composer `.cw`.
 // Rendered inside App's `.pane` element; `display: contents` keeps that flex column.
-export function Pane({ chat, profiles, quota, menu, renaming, setRenaming, onChanged }: Props) {
-  const label = useProfileLabel()
+export function Pane({ chat, profiles, quota, switchAt, index, menu, renaming, setRenaming, onChanged }: Props) {
   const { menu: openMenu, toast } = useOverlay()
   const store = storeOf(chat.id)
   const s = useSyncExternalStore(store.subscribe, store.get)
@@ -54,10 +56,14 @@ export function Pane({ chat, profiles, quota, menu, renaming, setRenaming, onCha
     if (profile === (chat.pinned ? chat.profile : "auto")) return
     run(post(`/api/chats/${chat.id}/profile`, { profile }).then(() => {
       onChanged()
-      if (profile === "auto") toast("Pane chuyển sang tự động. ccx chọn account theo ngưỡng từ lượt kế tiếp.")
+      if (profile === "auto") toast("Pane is now on Auto. ccx picks the account by threshold from the next turn.")
     }))
   }
-  const setModel = (model: string) => run(post(`/api/chats/${chat.id}/model`, { model }).then(() => { onChanged(); toast(`Lượt kế tiếp chạy bằng ${modelName(model)}.`) }))
+  const setModel = (model: string) => run(post(`/api/chats/${chat.id}/model`, { model }).then(() => { onChanged(); toast(`Next turn runs on ${modelName(model)}.`) }))
+  const setEffort = (effort: string) => {
+    if (effort === (chat.effort ?? "default")) return
+    run(post(`/api/chats/${chat.id}/effort`, { effort }).then(() => { onChanged(); toast(`Next turn runs with effort ${effort}.`) }))
+  }
   const rename = (v: string | null) => {
     setRenaming(false)
     if (v === null || !v.trim() || v.trim() === chat.title) return
@@ -71,42 +77,31 @@ export function Pane({ chat, profiles, quota, menu, renaming, setRenaming, onCha
   const curModel = chat.model ?? MODELS.find((m) => s.model?.includes(m)) ?? ""
   const sessionId = s.sessionId ?? chat.sessionId
   const at = (e: React.MouseEvent, dx = 0) => { const r = e.currentTarget.getBoundingClientRect(); return [r.left + dx, r.bottom + 4] as const }
-  const profMenu = (): MenuRow[] => [
-    { header: "Profile cho pane này" },
-    { label: "Tự động theo ngưỡng", icon: I.auto, checked: !chat.pinned, testid: "pick-auto", onSelect: () => setProfile("auto") },
-    "-",
-    { header: "Ghim vào account" },
-    ...profiles.map((p): MenuRow => ({
-      label: label(p.name), icon: I.pin, checked: chat.pinned && chat.profile === p.name, testid: `pick-${p.name}`,
-      extra: quota[p.name] !== undefined ? <span className="q">{Math.round(quota[p.name]!)}%</span> : undefined,
-      onSelect: () => setProfile(p.name),
-    })),
-  ]
-  const mTip = s.busy ? "Đang chạy. Đổi model được khi lượt này xong (hoặc bấm dừng)." : "Model cho lượt kế tiếp. Đổi giữa chat vẫn giữ session."
-  const fTip = sessionId ? "Chat đã có session. --resume gắn với thư mục gốc, nên muốn đổi thư mục thì mở chat mới." : "Thư mục làm việc của chat này"
+  const v = accountView(chat.pinned, acct, quota, switchAt)
+  const profMenu = (): MenuRow[] => accountRows({ pinned: chat.pinned, current: chat.profile, autoTo: acct, profiles: profiles.map((p) => p.name), quota, pick: setProfile })
+  const mTip = s.busy ? "Running. Change the model when this turn ends (or stop it)." : "Model for the next turn. Switching models mid-chat keeps the session."
+  const fTip = sessionId ? "This chat has a session. --resume is tied to its folder, so start a new chat for another folder." : "Working folder of this chat"
 
   return (
     <section data-testid="pane" className="contents" onKeyDown={(e) => { if (e.key === "Escape" && s.busy && !renaming) { e.preventDefault(); stop() } }}>
       <header className="ph">
         <div className="ttl">
+          <span className="pane-index-badge" data-testid="pane-index">P{index}</span>
           {renaming
-            ? <input className="ren" autoFocus defaultValue={chat.title} maxLength={80} aria-label="Tên chat" data-testid="rename"
+            ? <input className="ren" autoFocus defaultValue={chat.title} maxLength={80} aria-label="Chat title" data-testid="rename"
                 onFocus={(e) => e.currentTarget.select()} onBlur={(e) => rename(e.currentTarget.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); rename(e.currentTarget.value) } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); rename(null) } }} />
-            : <b onDoubleClick={() => setRenaming(true)} title="Bấm đúp để đổi tên">{chat.title}</b>}
+            : <b onDoubleClick={() => setRenaming(true)} title="Double-click to rename">{chat.title}</b>}
           <span className="path-pill" title={chat.folder}>{I.folder}<span>{short(chat.folder)}</span></span>
         </div>
-        <button type="button" className="chip" data-testid="profile-chip" data-pop-trigger aria-haspopup="menu" title="Chọn profile cho pane này"
-          onClick={(e) => openMenu(profMenu(), ...at(e))}>
-          <span className="av">{label(acct).slice(0, 1)}</span>{label(acct)}<span className="pm">· {chat.pinned ? "ghim" : "tự động"}</span>{I.down}
-        </button>
+        <AccountPill v={v} testid="profile-chip" onClick={(e) => openMenu(profMenu(), ...at(e, e.currentTarget.offsetWidth - 248))} />
         <span className={`st ${cls}`} data-testid="status">{stIcon}{txt}{st === "done" && s.durationMs ? ` · ${Math.max(1, Math.round(s.durationMs / 1000))}s` : ""}</span>
-        <button type="button" className="ibtn" data-testid="pane-menu" data-pop-trigger aria-label="Menu pane" aria-haspopup="menu"
+        <button type="button" className="ibtn" data-testid="pane-menu" data-pop-trigger aria-label="Pane menu" aria-haspopup="menu"
           onClick={(e) => openMenu(menu(), ...at(e, e.currentTarget.offsetWidth - 240))}>{I.more}</button>
       </header>
       <div className="main">
         <div ref={scroller} className="body" onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60 }}>
-          {s.items.length === 0 && <p className="note">Gõ tin nhắn để bắt đầu. Claude chạy trong <code>{short(chat.folder)}</code> với profile {label(chat.profile)}.</p>}
+          {s.items.length === 0 && <p className="note">Type a message to start. Claude runs in <code>{short(chat.folder)}</code> on profile {chat.profile}.</p>}
           <Messages items={s.items} busy={s.busy} profile={acct} model={s.model ?? chat.model} pinned={chat.pinned} onAnswer={answer} onToAuto={() => setProfile("auto")} />
         </div>
         <form className="cw" onSubmit={(e) => { e.preventDefault(); send() }}>
@@ -114,25 +109,28 @@ export function Pane({ chat, profiles, quota, menu, renaming, setRenaming, onCha
             {s.items.length > 0 && !s.busy && SUGGEST.map((t) => <button key={t} type="button" className="sg" onClick={() => send(t)}>{t}</button>)}
           </div>
           <div className="composer">
-            <textarea data-testid="composer" rows={2} aria-label="Tin nhắn" value={draft}
-              placeholder={s.busy ? "Đang chạy… gõ trước, gửi khi xong" : "Nhắn tiếp… Enter gửi, Shift+Enter xuống dòng"}
+            <textarea data-testid="composer" rows={2} aria-label="Message" value={draft}
+              placeholder={s.busy ? "Running… type ahead, send when done" : "Continue conversation… Enter to send, Shift+Enter for new line"}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} />
             <div className="cfoot">
               <label className={`tipw${s.busy ? " lock" : ""}`} data-tip={mTip} data-testid="model-tag">{I.cpu}
                 <select data-testid="model" aria-label="Model" disabled={s.busy} value={curModel} onChange={(e) => setModel(e.target.value)}>
-                  {!curModel && <option value="">Mặc định</option>}
+                  {!curModel && <option value="">Default</option>}
                   {MODELS.map((m) => <option key={m} value={m}>{modelName(m)}</option>)}
                 </select>
               </label>
+              <EffortPick value={chat.effort} disabled={s.busy} onPick={setEffort} />
               <label className="tipw lock" data-tip={fTip}>{I.folder}
-                <select aria-label="Thư mục" disabled value={chat.folder}><option value={chat.folder}>{base(chat.folder)}</option></select>
+                <select aria-label="Folder" disabled value={chat.folder}><option value={chat.folder}>{base(chat.folder)}</option></select>
               </label>
-              <span className="sid mono" data-testid="session">{sessionId ? `session ${sessionId.slice(0, 8)}` : "chưa có session"}</span>
-              <span className="grow" />
+              <span className="composer-right">
+              <ProfileChip v={v} title="Profile the next message runs on" />
+              <span className="sid mono" data-testid="session">{sessionId ? `session ${sessionId.slice(0, 8)}` : "no session"}</span>
               {s.busy
-                ? <button type="button" className="send stop" data-testid="stop" aria-label="Dừng (Esc)" title="Dừng (Esc)" onClick={stop}>{I.stop}</button>
-                : <button type="submit" className={`send${draft.trim() ? " ready" : ""}`} data-testid="send" aria-label="Gửi (Enter)" title="Gửi (Enter)" disabled={!draft.trim()}>{I.send}</button>}
+                ? <button type="button" className="send stop" data-testid="stop" aria-label="Stop (Esc)" title="Stop (Esc)" onClick={stop}>{I.stop}</button>
+                : <button type="submit" className={`send${draft.trim() ? " ready" : ""}`} data-testid="send" aria-label="Send (Enter)" title="Send (Enter)" disabled={!draft.trim()}>{I.send}</button>}
+              </span>
             </div>
           </div>
           {error && <p className="note err-c">{error}</p>}

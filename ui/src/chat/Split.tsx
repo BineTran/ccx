@@ -28,7 +28,7 @@ export function Split({ node, onRatio, children }: { node: Extract<Node, { t: "s
   return (
     <div ref={box} className={row ? "split" : "split col"}>
       <div className="cell" style={{ flexGrow: r }}>{children[0]}</div>
-      <div className="divider" tabIndex={0} role="separator" aria-label="Kéo để đổi kích thước pane" aria-valuenow={r}
+      <div className="divider" tabIndex={0} role="separator" aria-label="Drag to resize panes" aria-valuenow={r}
         onPointerDown={down} onKeyDown={key} />
       <div className="cell" style={{ flexGrow: 100 - r }}>{children[1]}</div>
     </div>

@@ -4,12 +4,13 @@ import type { ChatEvent } from "./types"
 export type Item =
   | { kind: "user"; text: string }
   | { kind: "assistant"; text: string; thinking: string; profile?: string; model?: string; thinkStart?: number; thinkEnd?: number }
-  | { kind: "tool"; id: string; name: string; input: unknown; result?: string; isError?: boolean }
+  | { kind: "tool"; id: string; name: string; input: unknown; result?: string; isError?: boolean; start?: number; end?: number }
   | { kind: "permission"; requestId: string; tool: string; input: unknown; description?: string; rule?: string; answer?: boolean; always?: string; auto?: boolean }
   | { kind: "notice"; text: string }
   | { kind: "end"; interrupted: boolean; error?: string }
   | { kind: "switch"; from: string; to: string; pct?: number; reason?: "threshold" | "pin" }
   | { kind: "model"; model: string }
+  | { kind: "effort"; effort: string | null }
   | { kind: "warn"; profile: string; pct: number; noTarget?: boolean }
 
 export interface PaneState {
@@ -40,9 +41,9 @@ export function reduce(s: PaneState, e: ChatEvent, now?: number): PaneState {
       else { if (now !== undefined && a.thinkStart !== undefined && a.thinkEnd === undefined) a.thinkEnd = now; a.text += e.text }
       return { ...s, items: last?.kind === "assistant" ? replaceLast(a) : [...items, a] }
     }
-    case "tool_use": return { ...s, items: [...items, { kind: "tool", id: e.id, name: e.name, input: e.input }] }
+    case "tool_use": return { ...s, items: [...items, { kind: "tool", id: e.id, name: e.name, input: e.input, start: now }] }
     case "tool_result":
-      return { ...s, items: items.map((it) => (it.kind === "tool" && it.id === e.id ? { ...it, result: e.content, isError: e.isError } : it)) }
+      return { ...s, items: items.map((it) => (it.kind === "tool" && it.id === e.id ? { ...it, result: e.content, isError: e.isError, end: it.start !== undefined ? now : undefined } : it)) }
     case "permission":
       return { ...s, items: [...items, { kind: "permission", requestId: e.requestId, tool: e.tool, input: e.input, description: e.description, rule: e.rule }] }
     case "permission_answered":
@@ -58,11 +59,15 @@ export function reduce(s: PaneState, e: ChatEvent, now?: number): PaneState {
       if (last?.kind === "model") return { ...s, items: replaceLast({ kind: "model", model: e.model }) }
       return { ...s, items: [...items, { kind: "model", model: e.model }] }
     }
+    case "effort": {
+      if (last?.kind === "effort") return { ...s, items: replaceLast({ kind: "effort", effort: e.effort }) }
+      return { ...s, items: [...items, { kind: "effort", effort: e.effort }] }
+    }
     case "quota_warn": return { ...s, items: [...items, { kind: "warn", profile: e.profile, pct: e.pct, noTarget: e.noTarget }] }
     case "quota": return { ...s, quota: { fiveHour: e.fiveHour, sevenDay: e.sevenDay } }
     case "status": return { ...s, busy: e.busy }
     case "exit":
-      return e.code ? { ...s, busy: false, items: [...items, { kind: "end", interrupted: false, error: e.stderr || `claude thoát với mã ${e.code}` }] } : { ...s, busy: false }
+      return e.code ? { ...s, busy: false, items: [...items, { kind: "end", interrupted: false, error: e.stderr || `claude exited with code ${e.code}` }] } : { ...s, busy: false }
   }
 }
 
